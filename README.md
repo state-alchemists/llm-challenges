@@ -62,6 +62,12 @@ for each cell:
 4. Writes `experiment/results.json` atomically after each trial, plus a
    final `experiment/report.md`.
 
+`run.sh` wraps that with the sandbox and memory settings below, a fixture check,
+and a closing `zrb chat` that reads `experiment/` and writes its analysis into
+the top of `experiment/report.md`. That last step runs unattended too
+(`--interactive false --yolo Write,Edit`), because in a non-interactive run an
+unnamed approval-gated tool is denied rather than asked.
+
 Resume support is automatic — re-running with the same `--output-dir` skips
 cells whose status is already terminal.
 
@@ -70,6 +76,17 @@ cells whose status is already terminal.
 **Prerequisite:** `zrb-llm-evaluator` installed (`pipx install zrb-llm-evaluator`
 or `poetry install` from its repo). `zrb` itself must be on PATH and
 configured with the appropriate API keys.
+
+These mechanics are checked against **zrb 4.18.1** (December 2026). The
+invocation the runner builds is `zrb chat --interactive false --yolo true
+--model <model> --message <instruction> --session <name>`, and every flag in it
+still exists. Two things a plain run needs on the environment, both set by
+`run.sh` rather than typed by hand:
+
+| Variable | Value | Why |
+|---|---|---|
+| `ZRB_LLM_SANDBOX_ALLOW_ESCAPE_ENABLED` | `false` | its default is `true`; a non-interactive run has nobody to approve `dangerously_skip_sandbox`. The 4.0.0 rename dropped the `_ENABLED` suffix from the old name. |
+| `ZRB_LLM_MEMORY_ENABLED` | `false` | the default writes notes into `~/.<root>/llm-notes` and runs the memory reviewer after every turn, which makes trials depend on each other and on the machine. |
 
 Full grid across frontier-API baselines and locally-pulled Ollama Cloud
 models (verify identifiers in [pydantic-ai](https://ai.pydantic.dev/models/)

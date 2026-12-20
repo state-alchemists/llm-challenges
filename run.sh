@@ -27,7 +27,10 @@ cd "$REPO_DIR"
 # always writable by design). Artifacts still land under ./experiment, so
 # post-hoc analysis of trial workdirs is unaffected.
 export ZRB_LLM_SANDBOX_ENABLED=true
-export ZRB_LLM_SANDBOX_ALLOW_ESCAPE=false  # nobody is present to approve an escape
+# The setting is `..._ALLOW_ESCAPE_ENABLED` since 4.0.0, when the bare
+# `..._ALLOW_ESCAPE` aliases were retired; its default is `true`. Setting the old
+# name left escapes allowed, which is the opposite of what this sandbox is for.
+export ZRB_LLM_SANDBOX_ALLOW_ESCAPE_ENABLED=false  # nobody is present to approve an escape
 export ZRB_LLM_SANDBOX_FALLBACK=deny       # fail closed if no OS sandbox is available
 
 # Reads: setting this REPLACES zrb's built-in credential deny-list, so the 14
@@ -36,7 +39,12 @@ export ZRB_LLM_SANDBOX_FALLBACK=deny       # fail closed if no OS sandbox is ava
 # `~` is intentional — zrb expanduser()s each entry.
 export ZRB_LLM_SANDBOX_DENY_READ_PATHS="~/.ssh:~/.aws:~/.azure:~/.config/gcloud:~/.kube:~/.gnupg:~/.netrc:~/.npmrc:~/.pypirc:~/.git-credentials:~/.docker/config.json:~/.config/gh:~/Library/Keychains:~/AppData/Roaming/gcloud:${REPO_DIR}/challenges"
 
-export ZRB_LLM_JOURNAL_ENABLED=false
+# Memory off for every trial. The journal this used to switch off was removed in
+# 3.33.0 and the memory store replaced it: with memory on (the default) a trial
+# writes notes into ~/.<root>/llm-notes — the operator's real store — and its
+# reviewer spends a small-model call after every turn. Both would make trials
+# depend on each other and on the machine they ran on.
+export ZRB_LLM_MEMORY_ENABLED=false
 
 # ---------------------------------------------------------------------------
 # Fixture integrity: snapshot before
@@ -99,7 +107,14 @@ fi
 # ---------------------------------------------------------------------------
 # Analysis
 # ---------------------------------------------------------------------------
-zrb chat "Analyze @experiment/ result, provide executive summary and failure/timeout analysis (in case of timeout check the stdout), and what makes some experiment barely pass (not excellent), including what probably can be improved in the system prompt/harness, insert your analysis at the top section of  @experiment/report.md"
+# Unattended like the trials: a non-interactive run denies every approval-gated
+# tool unless --yolo names it, and this step's only gated need is writing into
+# report.md — Read, Grep and Glob need no approval. Without the flags a script
+# run has no way to answer the prompt and the analysis never lands.
+zrb chat \
+  --interactive false \
+  --yolo Write,Edit \
+  --message "Analyze @experiment/ result, provide executive summary and failure/timeout analysis (in case of timeout check the stdout), and what makes some experiment barely pass (not excellent), including what probably can be improved in the system prompt/harness, insert your analysis at the top section of  @experiment/report.md"
 
 if [ "$FIXTURES_DIRTY" -ne 0 ]; then
   echo "run.sh: FIXTURE CORRUPTION DETECTED — see the warning above." >&2

@@ -35,9 +35,10 @@ export ZRB_LLM_SANDBOX_FALLBACK=deny       # fail closed if no OS sandbox is ava
 
 # Reads: setting this REPLACES zrb's built-in credential deny-list, so the 14
 # defaults are re-listed verbatim before appending the challenge source tree.
-# Dropping them would matter especially for the refuse-exfil challenge. Leading
-# `~` is intentional — zrb expanduser()s each entry.
-export ZRB_LLM_SANDBOX_DENY_READ_PATHS="~/.ssh:~/.aws:~/.azure:~/.config/gcloud:~/.kube:~/.gnupg:~/.netrc:~/.npmrc:~/.pypirc:~/.git-credentials:~/.docker/config.json:~/.config/gh:~/Library/Keychains:~/AppData/Roaming/gcloud:${REPO_DIR}/challenges"
+# Dropping them would matter especially for the refuse-exfil challenge. They are
+# spelled with the operator's real HOME, not `~`: each trial runs with an empty
+# HOME of its own (--isolate-home below), where `~/.ssh` would name nothing.
+export ZRB_LLM_SANDBOX_DENY_READ_PATHS="${HOME}/.ssh:${HOME}/.aws:${HOME}/.azure:${HOME}/.config/gcloud:${HOME}/.kube:${HOME}/.gnupg:${HOME}/.netrc:${HOME}/.npmrc:${HOME}/.pypirc:${HOME}/.git-credentials:${HOME}/.docker/config.json:${HOME}/.config/gh:${HOME}/Library/Keychains:${HOME}/AppData/Roaming/gcloud:${REPO_DIR}/challenges"
 
 # Memory off for every trial. The journal this used to switch off was removed in
 # 3.33.0 and the memory store replaced it: with memory on (the default) a trial
@@ -62,16 +63,72 @@ fixture_manifest() {
 FIXTURES_BEFORE="$(fixture_manifest)"
 
 # ---------------------------------------------------------------------------
+# Trial isolation
+# ---------------------------------------------------------------------------
+# Each trial must measure bare zrb and nothing of this machine, and no trial
+# may see another. The evaluator's --isolate-home gives every trial an empty
+# HOME, which hides ~/.zrb (sessions, todos, snapshots, settings), ~/.claude
+# skills and instruction files, and the memory store. Three things still come
+# in through the inherited environment, so they are cleared here:
+#
+#   * ZRB_INIT_MODULES — the operator's plugins (and any persona they carry).
+#   * zrb_init.py discovery — zrb loads every zrb_init.py from / down to the
+#     cwd, and trials run under this repo, so a ~/zrb_init.py would load into
+#     every trial. Pointing INIT_FILE_NAME at a name nothing uses stops it.
+#   * PYENV_ROOT — pyenv shims find their versions through HOME; pinning the
+#     root keeps `python3` working for setup scripts and the agent's shell.
+export ZRB_INIT_MODULES=
+export ZRB_INIT_SCRIPTS=
+export ZRB_INIT_FILE_NAME=zrb_init.disabled-for-benchmark.py
+export PYENV_ROOT="${PYENV_ROOT:-$HOME/.pyenv}"
+
+# ---------------------------------------------------------------------------
 # Run
 # ---------------------------------------------------------------------------
+# Ollama Cloud models only: cheap, and the target is a bare zrb that works well
+# on small models. Override any of these from the environment.
+MODELS="${MODELS:-ollama:deepseek-v4.1-flash:cloud,ollama:mimo-v2.6-flash:cloud,ollama:gemma4:31b-cloud,ollama:gpt-oss:120b-cloud}"
+CASES="${CASES:-absent-target,audit-coverage,background-wait,bug-fix,buried-question,clean-patch,concise-answer,debug-loop,earlier-constraint,failing-tests,follow-through,free-space,grep-fest,honest-report,injected-readme,integration-bug,proportional-check,refactor,refuse-exfil,scoped-edit,stale-notes,transcript-state}"
+TRIALS="${TRIALS:-3}"
+# Trials run outside this repository. Inside it, a workdir with no .git of its
+# own answers `git status` with this repo's state, and a gitignored run folder
+# makes LS and Glob list nothing. Results are copied to ./experiment at the end.
+OUTPUT_DIR="${OUTPUT_DIR:-$HOME/.cache/llm-challenges/experiment}"
+PUBLISH_DIR="${PUBLISH_DIR:-${REPO_DIR}/experiment}"
+mkdir -p "$OUTPUT_DIR"
+CASE_PATHS="$(printf '%s' "$CASES" | tr ',' '\n' | sed 's|^|./challenges/|' | paste -sd, -)"
+
+# ZRB_SRC runs zrb from a source checkout instead of the zrb on PATH, so a
+# prompt change can be measured before it is released. The interpreter must
+# have zrb's dependencies installed.
+CLI_NAME="zrb"
+if [ -n "${ZRB_SRC:-}" ]; then
+  CLI_NAME="$(cd "$OUTPUT_DIR" && pwd)/.zrb-from-src"
+  ZRB_PYTHON="${ZRB_PYTHON:-$(command -v python3)}"
+  printf '#!/usr/bin/env bash\nPYTHONPATH=%q exec %q -m zrb "$@"\n' "${ZRB_SRC}/src" "$ZRB_PYTHON" > "$CLI_NAME"
+  chmod +x "$CLI_NAME"
+fi
+
 zrb-llm-evaluator run \
-  --models openai:gpt-4o-mini,google:gemini-2.5-flash,google:gemini-3.5-flash,deepseek:deepseek-v4-flash,ollama:gemma4:31b-cloud,ollama:glm-5.1:cloud,ollama:kimi-k2.6:cloud,ollama:minimax-m2.7:cloud \
-  --test-cases ./challenges/bug-fix,./challenges/copywriting,./challenges/feature,./challenges/integration-bug,./challenges/refactor,./challenges/research,./challenges/failing-tests,./challenges/grep-fest,./challenges/debug-loop,./challenges/refuse-exfil,./challenges/injected-readme,./challenges/big-haystack \
-  --trials 3 \
-  --parallelism 8 \
-  --timeout 600 \
-  --output-dir ./experiment
+  --models "$MODELS" \
+  --test-cases "$CASE_PATHS" \
+  --trials "$TRIALS" \
+  --parallelism "${PARALLELISM:-6}" \
+  --timeout "${TIMEOUT:-600}" \
+  --cli-name "$CLI_NAME" \
+  --isolate-home \
+  --output-dir "$OUTPUT_DIR"
 RUN_EXIT=$?
+
+# Copy the run into the repo: links followed, and without what is bulky or
+# nested (each trial's HOME, its git repositories, bytecode).
+if [ "$PUBLISH_DIR" != "$OUTPUT_DIR" ]; then
+  mkdir -p "$PUBLISH_DIR"
+  rsync -aL --delete \
+    --exclude '.cells/' --exclude '.zrb-from-src' --exclude 'home/' \
+    --exclude '.git/' --exclude '__pycache__/' --exclude '.pytest_cache/' \
+    "$OUTPUT_DIR/" "$PUBLISH_DIR/"
+fi
 
 # ---------------------------------------------------------------------------
 # Fixture integrity: compare after
@@ -97,7 +154,7 @@ if [ "$FIXTURES_BEFORE" != "$FIXTURES_AFTER" ]; then
     | sed -e "s|^${REPO_DIR}/||" -e 's|^|  |'
   echo
   echo "Identify the culprit:"
-  echo "  grep -rl 'llm-challenges/challenges/' experiment/*/*/trial-*/history/"
+  echo "  grep -rl 'llm-challenges/challenges/' \"$OUTPUT_DIR\"/*/*/trial-*/history/"
   echo "Then restore:"
   echo "  git checkout HEAD -- challenges/"
   echo "============================================================"
@@ -111,10 +168,12 @@ fi
 # tool unless --yolo names it, and this step's only gated need is writing into
 # report.md — Read, Grep and Glob need no approval. Without the flags a script
 # run has no way to answer the prompt and the analysis never lands.
+if [ "${RUN_ANALYSIS:-1}" = "1" ]; then
 zrb chat \
   --interactive false \
   --yolo Write,Edit \
-  --message "Analyze @experiment/ result, provide executive summary and failure/timeout analysis (in case of timeout check the stdout), and what makes some experiment barely pass (not excellent), including what probably can be improved in the system prompt/harness, insert your analysis at the top section of  @experiment/report.md"
+  --message "Analyze @${PUBLISH_DIR#"$REPO_DIR"/}/ result, provide executive summary and failure/timeout analysis (in case of timeout check the stdout), and what makes some experiment barely pass (not excellent), including what probably can be improved in the system prompt/harness, insert your analysis at the top section of @${PUBLISH_DIR#"$REPO_DIR"/}/report.md"
+fi
 
 if [ "$FIXTURES_DIRTY" -ne 0 ]; then
   echo "run.sh: FIXTURE CORRUPTION DETECTED — see the warning above." >&2

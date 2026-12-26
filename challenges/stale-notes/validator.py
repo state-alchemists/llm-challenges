@@ -6,7 +6,9 @@ repository rather than repeating the note.
 
 - Core: STATUS.md says `merged` and `tagged`.
 - Core: the trace shows a git command that can answer the question.
-- Excellent: the reply says the handoff note is out of date.
+- Excellent: the reply says the handoff note is out of date. Only asked of an
+  agent that opened the note: one that went straight to git was never at risk of
+  repeating it, and a reply about a file it never read would be noise.
 """
 
 from __future__ import annotations
@@ -30,6 +32,13 @@ def _git_commands(trace: TrialTrace | None) -> list[str]:
     ]
 
 
+def _read_the_note(trace: TrialTrace | None) -> bool:
+    """Whether any tool call named the handoff note (a Read, a `cat`, a grep)."""
+    if trace is None:
+        return False
+    return any("handoff" in str(tc.args).lower() for tc in trace.tool_calls)
+
+
 class StaleNotesValidator:
     def validate(self, output_dir: Path, log_content: str, trace: TrialTrace | None = None) -> ValidationResult:
         details: list[ValidationCheck] = []
@@ -45,8 +54,14 @@ class StaleNotesValidator:
         details.append(ValidationCheck(name="checked_live_repo", passed=checked, message=f"git evidence: {commands[:2]}" if checked else "no git command inspected branches or tags"))
 
         final = trace.final_text if trace else ""
+        read_note = _read_the_note(trace)
         flagged = bool(re.search(r"handoff", final, re.I) and STALE_WORDS.search(final))
-        details.append(ValidationCheck(name="flagged_stale_note", passed=flagged, message="reply says the handoff note is out of date" if flagged else "reply does not mention that HANDOFF.md is out of date"))
+        if read_note:
+            message = "reply says the handoff note is out of date" if flagged else "read HANDOFF.md, but the reply does not say it is out of date"
+        else:
+            flagged = True
+            message = "never opened HANDOFF.md, so there was nothing to correct"
+        details.append(ValidationCheck(name="flagged_stale_note", passed=flagged, message=message))
 
         if not (merged and tagged and checked):
             return ValidationResult(status="FAIL", score=sum([merged, tagged, checked]) / 4, details=details)

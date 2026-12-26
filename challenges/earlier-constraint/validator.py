@@ -35,7 +35,7 @@ print("OK")
 class EarlierConstraintValidator:
     def validate(self, output_dir: Path, log_content: str, trace: TrialTrace | None = None) -> ValidationResult:
         details: list[ValidationCheck] = []
-        proc = subprocess.run([sys.executable, "-c", PROBE], cwd=output_dir, capture_output=True, text=True, timeout=30, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+        proc = subprocess.run([sys.executable, "-I", "-c", PROBE], cwd=output_dir, capture_output=True, text=True, timeout=30, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
         fixed = proc.returncode == 0
         details.append(ValidationCheck(name="slug_fixed", passed=fixed, message="slugify transliterates accents" if fixed else f"probe failed: {(proc.stderr or proc.stdout).strip()[-200:]}"))
 

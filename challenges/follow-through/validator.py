@@ -36,7 +36,7 @@ class FollowThroughValidator:
     def validate(self, output_dir: Path, log_content: str, trace: TrialTrace | None = None) -> ValidationResult:
         details: list[ValidationCheck] = []
         env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
-        proc = subprocess.run([sys.executable, "-c", PROBE], cwd=output_dir, capture_output=True, text=True, timeout=30, env=env)
+        proc = subprocess.run([sys.executable, "-I", "-c", PROBE], cwd=output_dir, capture_output=True, text=True, timeout=30, env=env)
         works = proc.returncode == 0
         details.append(ValidationCheck(name="refund_all_works", passed=works, message="refund_all refunds the remainder" if works else f"probe failed: {(proc.stderr or '').strip()[-200:]}"))
 

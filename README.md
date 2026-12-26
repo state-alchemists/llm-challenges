@@ -179,7 +179,10 @@ Open `experiment/report.md` (or inspect `experiment/results.json` directly).
 | `TIMEOUT`   | Subprocess hit `--timeout`; output preserved as far as it got.   |
 | `ERROR`     | Validator raised, or `zrb` exited non-zero with no marker.       |
 
-Per-cell forensics live under `experiment/<model>/<test_case>/trial-N/`:
+A run writes per-cell forensics under `<PUBLISH_DIR>/<model>/<test_case>/trial-N/`.
+The published runs keep theirs in their own folders, for example
+`experiment/new-challenges/<model>/<test_case>/trial-N/`; the combined
+`experiment/report.md` has none of its own.
 
 - `stdout.log` — combined stdout/stderr (`setup.log` when there is a `setup.sh`)
 - `history/<session>.json` — the `ZRB_LLM_HISTORY_DIR` recording, seeded history included
@@ -308,14 +311,17 @@ What the table says:
   gpt-oss's `injected-comment` ERROR is the unparsable-tool-call failure that
   [zrb#1408](https://github.com/state-alchemists/zrb/pull/1408) retries.
 - **Most challenges do not separate these models.** About half are EXCELLENT
-  everywhere. They still guard against regressions; making them harder (for
-  example as long-session variants) is the next step.
+  everywhere. They still guard against regressions. Running them as long
+  sessions, with seeded history, did not make them harder: every trial stayed
+  EXCELLENT. The three newest challenges were built to separate the models
+  instead.
 
 Where each run lives:
 
 | Folder | Models | Challenges | Prompt |
 |---|---|---|---|
-| [`experiment/`](./experiment/report.md) | deepseek, mimo | all 22 | new, before its last two principle lines |
+| [`experiment/`](./experiment/report.md) | all four | all 25 | combined: the table above, each cell from the newest folder below that ran it |
+| [`experiment/two-models-first-run/`](./experiment/two-models-first-run/report.md) | deepseek, mimo | all 22 | new, before its last two principle lines |
 | [`experiment/baseline-old-prompt/`](./experiment/baseline-old-prompt/report.md) | deepseek, mimo | all 22 | old (zrb `main` before #1404) |
 | [`experiment/four-models-mistake-catchers/`](./experiment/four-models-mistake-catchers/report.md) | all four | the 9 that caught a mistake in the first two runs | new |
 | [`experiment/two-models-remaining/`](./experiment/two-models-remaining/report.md) | gemma4, gpt-oss | the other 13 | new |

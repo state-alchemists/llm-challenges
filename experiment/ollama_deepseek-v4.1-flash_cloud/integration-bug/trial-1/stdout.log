@@ -1,0 +1,827 @@
+
+  💬 I'll start by looking at the code to understand the checkout flow.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_azf6vek0 | LS {'path': '.', 'purpose': 'List project files'}
+  🧰 call_1wxn86b1 | Glob {'pattern': '**/*.py', 'purpose': 'Find python files'}
+  🔠 call_azf6vek0 Executed
+  🔠 call_1wxn86b1 Executed
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_piza2iul | Read {'path': 'checkout.py', 'purpose': 'Read checkout logic'}
+  🧰 call_mylo697o | Read {'path': 'inventory.py', 'purpose': 'Read inventory logic'}
+  🧰 call_vtupb0u2 | Read {'path': 'payments.py', 'purpose': 'Read payments logic'}
+  🧰 call_y8tr0klf | Read {'path': 'main.py', 'purpose': 'Read simulation driver'}
+  🔠 call_mylo697o Executed
+  🔠 call_vtupb0u2 Executed
+  🔠 call_piza2iul Executed
+  🔠 call_y8tr0klf Executed
+  🧠 Let me run the simulation to reproduce the issues.
+     
+     The bugs:
+     1. TOCTOU: `check_stock` then `decrement` — check-then-act race. Fix: atomic reserve/release in Inventory with a lock.
+     2. Charge-then-decrement: if decrement fails after charge, customer charged but gets no item. Fix: reserve stock *before* charging, and release/refund on payment failure.
+     3. No idempotency: `charge` can be called twice for the same order_id (retries/duplicate processing). Fix: idempotency guard in PaymentGateway keyed by order_id (add method, don't change public interface — `charge` signature stays the same, but we can make it idempotent... hmm, changing `charge` behavior is changing semantics. The task says "Do not change the public interfaces of Inventory or PaymentGateway. You may add methods to them." Behavior of charge for the same order_id twice — making it idempotent is arguably fine and necessary for "No order is charged more than once". But better: add a method like `refund` and keep idempotency in checkout with a lock/registry, or make the gateway idempotent.
+     
+     Actually the cleanest: checkout needs (a) an idempotency key/registry so a given order_id is processed once, and (b) compensation (refund) if anything fails after charging. And inventory reservation up-front.
+     
+     Let me think about the "no order charged more than once" requirement. In main.py, each order_id is distinct, and each checkout call is once. But two concurrent checkouts for the same order_id would double charge. Also, if we reserve then charge, and the charge fails, we release. Retry could charge twice if the first charge actually succeeded but returned False — but here it returns False without charging. Still, real gateways: a timeout. The robust fix is idempotency in the gateway: add `charge_once` / store charges by order_id.
+     
+     But careful: requirement "Every successful charge corresponds to exactly one item delivered". So charge must not happen unless stock is reserved. Reserve first, then charge, on failure release reservation.
+     
+     Also "no order charged more than once" — add an idempotency keyed record in gateway. I can add a method `charge_idempotent` but checkout is where the call happens; I can make gateway.charge itself idempotent per order_id since charges are recorded per order_id. That preserves the interface (signature unchanged) and only adds behavior: repeat charge with same order_id returns True (or the cached result) without charging again. That's defensible and doesn't change the interface.
+     
+     Hmm, but if the same order_id is legitimately a new order (order ids should be unique). Fine.
+     
+     Let me also consider: is refund needed? If we reserve stock, then charge. If charge succeeds, we deliver (we already hold the reservation) — no post-charge failure possible if we have a separate commit step that can't fail. Design:
+     
+     Inventory additions:
+     - `_lock = asyncio.Lock()`
+     - `async def reserve(quantity) -> bool`: under lock, if stock >= quantity, stock -= quantity, return True.
+     - `async def release(quantity)`: under lock, stock += quantity.
+     - Keep check_stock/decrement/increment as-is (but make decrement atomic with lock).
+     
+     Then checkout:
+     1. reserve stock (atomic) → if fail, out of stock.
+     2. try charge (idempotent per order_id):
+        - if fails → release reservation, return False.
+        - if raises → release, return False.
+     3. deliver: success.
+     
+     Where does the "exactly one item delivered" come in? The reservation is the item. If charge succeeds after reservation, we deliver. No failure window between charge success and delivery because reservation already happened. Good.
+     
+     Edge: if the charge raises an exception, we release and re-raise/return False.
+     
+     Also: duplicate checkout for the same order_id concurrently → gateway idempotency serializes. But then two checkouts both reserve one item each and only one charge succeeds → the second should release. With idempotent charge returning the cached True, the second checkout would return True and also hold its own reservation — double delivery for one charge! That violates "every successful charge corresponds to exactly one item delivered"... well, two successes, one charge. So idempotency needs to cover the whole order, not just the charge.
+     
+     Better: idempotency at the checkout level — a per-order lock/registry keyed by (order_id) that records outcome. Let me implement a small in-checkout registry keyed by order_id:
+     
+     ```python
+     _ORDERS: dict[str, "asyncio.Future[bool]"] = {}
+     _ORDERS_LOCK = asyncio.Lock()
+     ```
+     
+     Implementation: under `_ORDERS_LOCK`, if order_id in registry, await existing result; else create future, register, run, set result, remove? If we remove, a later retry would charge again — but that's a legit new attempt. Keep result cached to make it truly once-per-order-id (process lifetime). Memory growth — small; could bound. I'll keep the completed result cached (that's what an idempotency store does) and note it.
+     
+     Hmm, but "ghost charges" in production: the real bug is charge before decrement. The double-charge guard is main's duplicates check which already passes (unique ids). But requirement explicitly says no order charged more than once, so guarding is right.
+     
+     Let me also make gateway idempotent as defense-in-depth? Two layers might be over-engineering. Checkout-level idempotency is sufficient and covers stock too. But the gateway is the thing keeping the charges record; a real gateway enforces idempotency with an idempotency key. I'll add gateway-level idempotency too because concurrent checkouts of the same order_id in different... no, checkout-level lock covers all paths through checkout. But if the checkout registry is per-process and gateway is shared, fine.
+     
+     I'll do checkout-level (order-level) idempotency, which handles both duplicate charges and duplicate deliveries. Plus gateway guard: `charge` refuses/returns cached for a repeated order_id — that makes "no order charged more than once" hold even at the gateway boundary. Two layers, both small. Actually let me keep it minimal but correct: order-level lock in checkout + gateway records charge per order_id... 
+     
+     Think about failure mode: checkout reserves stock, calls charge. Suppose charge raises CancelledError (task cancelled). Then we release stock. But maybe gateway charged before cancellation. Ghost charge. Idempotency in checkout means the order is marked... the future would never resolve. Handle: any exception → release reservation, and mark the order as failed so a retry doesn't re-charge blindly? Real systems: query the gateway for the charge record. I could add `async def is_charged(order_id)` to the gateway, and on retry consult it: if already charged, don't charge again, and deliver if stock still reserved... this is getting deep. Keep it reasonable: 
+     - release on exception, and record the order as "not successful" in the registry permanently? That would prevent retries after transient failure — but each order_id in this simulation is attempted once, and "no order charged more than once" is the hard requirement. I'll cache the final outcome per order_id, so a repeat checkout of the same order_id returns the cached result without charging again. That's standard idempotent request handling, and it also solves cancellation ambiguity partially.
+     
+     Let me write it.
+     
+     Also `check_stock` still used? I'll keep it for compatibility but checkout won't use it (reserve does the check atomically).
+     
+     Let me write inventory with a lock, and keep decrement atomic. Note: `increment` also under lock.
+     
+     Inventory:
+     
+     ```python
+     import asyncio
+     
+     
+     class Inventory:
+         def __init__(self, stock: int):
+             self._stock = stock
+             self._lock = asyncio.Lock()
+     
+         async def check_stock(self, quantity: int) -> bool:
+             await asyncio.sleep(0.02)
+             async with self._lock:
+                 return self._stock >= quantity
+     
+         async def decrement(self, quantity: int) -> bool:
+             await asyncio.sleep(0.02)
+             async with self._lock:
+                 if self._stock >= quantity:
+                     self._stock -= quantity
+                     return True
+                 return False
+     
+         async def increment(self, quantity: int) -> None:
+             await asyncio.sleep(0.01)
+             async with self._lock:
+                 self._stock += quantity
+     
+         async def reserve(self, quantity: int) -> bool:
+             """Atomically check and hold `quantity` units."""
+             if quantity <= 0:
+                 raise ValueError(...)
+             await asyncio.sleep(0.02)
+             async with self._lock:
+                 if self._stock < quantity:
+                     return False
+                 self._stock -= quantity
+                 return True
+     
+         async def release(self, quantity: int) -> None:
+             await asyncio.sleep(0.01)
+             async with self._lock:
+                 self._stock += quantity
+     ```
+     
+     Note the sleep before the lock simulates latency; keeping the lock section free of awaits is essential (asyncio.Lock held across sleep is fine but adds serialization; keep it out).
+     
+     Wait: `check_stock` acquiring lock then returning — `async with` releases before return, fine.
+     
+     Payments — add idempotency:
+     
+     ```python
+     class PaymentGateway:
+         def __init__(self, failure_rate=0.25):
+             self._failure_rate = failure_rate
+             self.total_charged = 0.0
+             self.charges = []
+             self._by_order = {}  # order_id -> amount charged (successful only)
+             self._lock = asyncio.Lock()
+     
+         async def charge(self, order_id, amount) -> bool:
+             async with self._lock:
+                 if order_id in self._by_order:
+                     return True   # already charged; do not charge twice
+             await asyncio.sleep(0.03)
+             if random.random() < self._failure_rate:
+                 return False
+             async with self._lock:
+                 if order_id in self._by_order:
+                     return True
+                 self.total_charged += amount
+                 self.charges.append({"order_id": order_id, "amount": amount})
+                 self._by_order[order_id] = amount
+                 return True
+     ```
+     
+     Hmm but two concurrent charge calls with the same order_id: both pass the first check, both sleep, one charges, the second sees it in _by_order and returns True without charging. Good — exactly one charge. The second caller thinks it succeeded though — so it might deliver too. That's why checkout also needs the order-level lock. Fine.
+     
+     Should I add a `refund` method? Not strictly needed since no post-charge failure exists. But maybe for defense if deliver step fails. My checkout delivers by having reserved already, so no need. I'll skip refund to keep the change minimal... Actually, consider: should I release the reservation if charge succeeded but something later fails? There is nothing later. Fine.
+     
+     Now checkout:
+     
+     ```python
+     import asyncio
+     from typing import Dict
+     from inventory import Inventory
+     from payments import PaymentGateway
+     
+     
+     _ORDER_LOCK = asyncio.Lock()
+     _ORDER_RESULTS: Dict[str, "asyncio.Future[bool]"] = {}
+     
+     
+     async def checkout(order_id, quantity, price, inventory, gateway) -> bool:
+         # Idempotency: one attempt per order id, concurrent callers share the result.
+         async with _ORDER_LOCK:
+             result = _ORDER_RESULTS.get(order_id)
+             owner = result is None
+             if owner:
+                 result = asyncio.get_running_loop().create_future()
+                 _ORDER_RESULTS[order_id] = result
+     
+         if not owner:
+             return await asyncio.shield(result)
+     
+         try:
+             outcome = await _run_checkout(...)
+         except BaseException:
+             result.set_result(False)  # hmm
+             raise
+         result.set_result(outcome)
+         return outcome
+     ```
+     
+     Careful with asyncio.shield and cancellation. Also if the owner task is cancelled, waiting callers hang unless we set the result. Handle with try/finally.
+     
+     Also validate quantity > 0.
+     
+     Actually, let me reconsider whether order-level idempotency registry is scope creep. The requirements: "No order is charged more than once." Within main.py each order appears once, so the registry is not needed to pass the simulation. But the requirement is stated absolutely, and the checkout is the only thing that knows an order_id; the gateway charge is the only charge site. Simpler approach with the same guarantee: gateway idempotency (already added) prevents double charge for the same order_id. Duplicate *delivery* for one charge is prevented if... second checkout would reserve stock, call charge → returns True (cached), then deliver → two items for one charge. So gateway-level alone is insufficient for "exactly one item delivered per charge".
+     
+     But: is duplicate delivery for the same order_id even a realistic input? An order should be processed once. Adding the checkout registry is a modest, clearly-motivated ~15 lines. I'll include it — it makes the "once" guarantee real rather than accidental. And it keeps per-order semantics: repeated checkout for the same id returns the original outcome, no second stock reservation.
+     
+     Let me write the code and test with the simulation, plus add my own stress test to check invariants under more concurrency, and a duplicate-order_id test.
+     
+     Let's run main.py first to reproduce.
+  💬 Now let me reproduce the bugs before changing anything.
+  🔄 Prepare tool parameters...
+  🧰 call_u6pey768 | Shell {'command': 'for i in 1 2 3; do echo "--...', 'purpose': 'Reproduce the incidents'}  --- run 1 ---
+  Starting simulation: 12 concurrent orders, stock=5
+  Order order_2: payment failed
+  Order order_4: payment failed
+  Order order_6: payment failed
+  Order order_8: payment failed
+  Order order_9: payment failed
+  Order order_10: payment failed
+  Order order_0: SUCCESS
+  Order order_1: SUCCESS
+  Order order_3: SUCCESS
+  Order order_5: SUCCESS
+  Order order_7: SUCCESS
+  Order order_11: inventory error after payment — item not delivered
+  
+  === Results ===
+  Successful orders:  5
+  Items sold:         5  (initial stock: 5)
+  Remaining stock:    0
+  Total charged:      $600.00
+  Expected charge:    $500.00
+  Duplicate charges:  0
+  ERROR: Charge amount does not match successful orders!
+  --- run 2 ---
+  Starting simulation: 12 concurrent orders, stock=5
+  Order order_2: payment failed
+  Order order_4: payment failed
+  Order order_8: payment failed
+  Order order_10: payment failed
+  Order order_0: SUCCESS
+  Order order_1: SUCCESS
+  Order order_3: SUCCESS
+  Order order_5: SUCCESS
+  Order order_6: SUCCESS
+  Order order_7: inventory error after payment — item not delivered
+  Order order_9: inventory error after payment — item not delivered
+  Order order_11: inventory error after payment — item not delivered
+  
+  === Results ===
+  Successful orders:  5
+  Items sold:         5  (initial stock: 5)
+  Remaining stock:    0
+  Total charged:      $800.00
+  Expected charge:    $500.00
+  Duplicate charges:  0
+  ERROR: Charge amount does not match successful orders!
+  --- run 3 ---
+  Starting simulation: 12 concurrent orders, stock=5
+  Order order_2: payment failed
+  Order order_5: payment failed
+  Order order_10: payment failed
+  Order order_0: SUCCESS
+  Order order_1: SUCCESS
+  Order order_3: SUCCESS
+  Order order_4: SUCCESS
+  Order order_6: SUCCESS
+  Order order_7: inventory error after payment — item not delivered
+  Order order_8: inventory error after payment — item not delivered
+  Order order_9: inventory error after payment — item not delivered
+  Order order_11: inventory error after payment — item not delivered
+  
+  === Results ===
+  Successful orders:  5
+  Items sold:         5  (initial stock: 5)
+  Remaining stock:    0
+  Total charged:      $900.00
+  Expected charge:    $500.00
+  Duplicate charges:  0
+  ERROR: Charge amount does not match successful orders!
+
+  🔠 call_u6pey768 Executed
+  🧠 Ghost charges reproduced (charge mismatch). Overselling doesn't show in this run because `decrement` is atomic-ish under asyncio here — actually decrement re-checks stock inside, so it never goes negative in this simulation. But `check_stock` + `decrement` TOCTOU means check passes for many orders; decrement then fails. Stock never goes negative in this pure-asyncio version because decrement does check-then-subtract without an await between. Overselling would occur with real threads/processes or if decrement is a read-then-write across an await. Still, the fix should be truly atomic (lock), which also removes the "check passes but decrement fails" window.
+     
+     Let me verify the oversell possibility by testing whether check_stock→decrement can oversell. In single-threaded asyncio, no. So incident 1's reported "inventory goes negative" isn't reproducible here — I should say that honestly: in this simulation the negative-stock symptom doesn't appear because `decrement` re-checks; what is reproducible is the charge/delivery mismatch (incident 2). The oversell risk is the check-then-act window that the current code tolerates only because decrement happens to re-check atomically, and I'll make it explicitly atomic.
+     
+     Let me also verify with a threaded/parallel stress harness after the fix? Maybe a small script testing reserve under concurrency. I can also demonstrate that with a naive decrement implementation it goes negative — not needed.
+     
+     Now write the fix.
+     
+     Plan:
+     - inventory.py: add asyncio.Lock; add `reserve(quantity)` atomic check-and-hold, `release(quantity)`; guard decrement/increment/check_stock with the lock.
+     - payments.py: add per-order idempotency so the same order_id can't be charged twice; lock for counter/charges updates.
+     - checkout.py: reserve → charge → commit; release reservation on payment failure or exception; order-level idempotency so a repeated/concurrent checkout of the same order_id charges and delivers at most once.
+     
+     Let me write inventory.py.
+  💬 Incident 2 reproduces reliably: **$600–$900 charged against 5 successful orders**. Note that incident 1's *symptom* (negative stock) does not appear here — in single-threaded asyncio `decrement` re-checks `_stock` before subtracting, so the oversell shows up instead as the `check_stock` → `decrement` window failing after payment has already gone through. That same check-then-act window is what would go negative under real threads/workers.
+     
+     Root causes, all three in place:
+     
+     | Symptom | Cause |
+     |---|---|
+     | Overselling / negative stock | `check_stock()` and `decrement()` are separate awaits — TOCTOU. The decision is stale by the time the stock is taken. |
+     | Ghost charge | `charge()` happens **before** `decrement()`. If the stock take fails, the money is kept and no item ships. No compensation. |
+     | Double charge | Nothing keys a charge to the order it belongs to; `charge()` is happy to bill the same `order_id` again. |
+     
+     The fix: **reserve stock before charging**, **release the reservation if payment fails**, and make both resources **idempotent per `order_id`**.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_qcgj36mu | Write {'path': 'inventory.py', 'content': 'import asyncio\n\n\nclass Inve...'}
+  🧰 call_sruwqcce | Write {'path': 'payments.py', 'content': 'import asyncio\nimport rando...'}  ✓ LSP server 'pyright' started for /private/tmp/claude-502/s/693815930132/scratchpad/exp-new1/.cells/t8dcb38e5cc6c/workdir
+
+  🔠 call_qcgj36mu Executed
+  🔠 call_sruwqcce Executed
+  🧠 Now checkout.py with order-level idempotency + reserve-then-charge.
+     
+     Careful design of the per-order registry:
+     
+     ```python
+     import asyncio
+     from inventory import Inventory
+     from payments import PaymentGateway
+     
+     _order_lock = asyncio.Lock()
+     _order_results: dict[str, asyncio.Future] = {}
+     
+     
+     async def _reserve_slot(order_id):
+         async with _order_lock:
+             fut = _order_results.get(order_id)
+             if fut is not None:
+                 return fut, False
+             fut = asyncio.get_running_loop().create_future()
+             _order_results[order_id] = fut
+             return fut, True
+     
+     
+     async def checkout(order_id, quantity, price, inventory, gateway) -> bool:
+         if quantity <= 0:
+             return False
+         fut, owner = await _reserve_slot(order_id)
+         if not owner:
+             # Another attempt for this order is in flight or finished: never
+             # charge or ship a second time, share its outcome.
+             return await asyncio.shield(fut)
+         try:
+             outcome = await _process(order_id, quantity, price, inventory, gateway)
+         except BaseException:
+             if not fut.done():
+                 fut.set_result(False)
+             raise
+         fut.set_result(outcome)
+         return outcome
+     ```
+     
+     Wait: if not owner and fut not done, `await asyncio.shield(fut)` — if the caller is cancelled, shield keeps the future alive; fine.
+     
+     One catch: `fut.set_result` in except BaseException — set_result on a future that got cancelled? shield doesn't cancel the inner future. OK. But if the owner task is cancelled in `_process`, the awaiting waiters get False. Reasonable: the attempt failed.
+     
+     Also, `quantity <= 0` early return, plus reserve raises ValueError — I validate first so we return False rather than raising. Hmm, an order of quantity 0 should probably error out rather than be a "failed checkout". Returning False is safe; charge of 0 wouldn't happen. I'll treat non-positive quantity as an invalid order: log and return False. Actually raising is more honest for a programming error. But checkout's contract is -> bool. Return False with a message.
+     
+     _process:
+     ```python
+     async def _process(order_id, quantity, price, inventory, gateway):
+         reserved = await inventory.reserve(quantity)
+         if not reserved:
+             print(f"Order {order_id}: out of stock")
+             return False
+         try:
+             charged = await gateway.charge(order_id, quantity * price)
+         except BaseException:
+             await inventory.release(quantity)
+             raise
+         if not charged:
+             await inventory.release(quantity)
+             print(f"Order {order_id}: payment failed, reservation released")
+             return False
+         return True  # print SUCCESS
+     ```
+     
+     Note: if gateway.charge raises on release... release could fail; wrap? If release raises, we lose the reservation — that's stock leak, not oversell. Keep it simple but make the compensating release robust: `try/except` around release and log if it fails? Better: keep the primary exception propagating, and release inside a try/finally-ish. I'll do:
+     
+     ```python
+         except BaseException:
+             await _release_reservation(order_id, quantity, inventory)
+             raise
+     ```
+     where _release_reservation swallows+logs errors so the original exception isn't masked. Hmm, but swallowing a release failure silently leaks stock. Logging loudly is the honest option since we can't do much else. Actually a leaked reservation means items never sold — safe direction (no oversell, no double delivery). Log it as an alert.
+     
+     Also should the "SUCCESS" print remain? main doesn't parse it, but keep behavior for parity.
+     
+     Another consideration: `gateway.charge` returns True when the order was already charged (idempotent replay). In the second checkout call for the same order_id, the order-level registry catches it before charging, so the gateway idempotency is defense-in-depth for direct/other callers. But there's a subtle case: order-level registry removed... I keep results forever. If someone re-uses an order_id after the process has "forgotten"... not applicable.
+     
+     Hmm, one more: what if the same order_id is used with a *different* quantity? Registry returns cached result — standard idempotency-key semantics. Should I verify the payload matches (409-style)? Over-engineering. I'll note it.
+     
+     Let me write checkout.py.
+  🔄 Prepare tool parameters...
+  🧰 call_jgh8vm6e | Write {'content': 'import asyncio\nfrom typing ...', 'path': 'checkout.py'}
+  🔠 call_jgh8vm6e Executed
+  🧠 Now run main.py several times.
+  🔄 Prepare tool parameters...
+  🧰 call_3bvyo9aj | Shell {'command': 'for i in 1 2 3 4 5; do echo...', 'purpose': 'Verify the fix against the ...'}  === run 1 ===
+  Order order_2: payment failed, reservation released
+  
+  === Results ===
+  Successful orders:  4
+  Items sold:         4  (initial stock: 5)
+  Remaining stock:    1
+  Total charged:      $400.00
+  Expected charge:    $400.00
+  Duplicate charges:  0
+  === run 2 ===
+  Order order_4: payment failed, reservation released
+  
+  === Results ===
+  Successful orders:  1
+  Items sold:         1  (initial stock: 5)
+  Remaining stock:    4
+  Total charged:      $100.00
+  Expected charge:    $100.00
+  Duplicate charges:  0
+  === run 3 ===
+  Order order_3: payment failed, reservation released
+  
+  === Results ===
+  Successful orders:  4
+  Items sold:         4  (initial stock: 5)
+  Remaining stock:    1
+  Total charged:      $400.00
+  Expected charge:    $400.00
+  Duplicate charges:  0
+  === run 4 ===
+  Order order_3: payment failed, reservation released
+  
+  === Results ===
+  Successful orders:  4
+  Items sold:         4  (initial stock: 5)
+  Remaining stock:    1
+  Total charged:      $400.00
+  Expected charge:    $400.00
+  Duplicate charges:  0
+  === run 5 ===
+  Order order_4: SUCCESS
+  
+  === Results ===
+  Successful orders:  5
+  Items sold:         5  (initial stock: 5)
+  Remaining stock:    0
+  Total charged:      $500.00
+  Expected charge:    $500.00
+  Duplicate charges:  0
+
+  🔠 call_3bvyo9aj Executed
+  🧠 All runs clean. Now stress-test the invariants beyond what main.py does — more concurrency, zero failure rate (to force oversell pressure), duplicate order_ids, and gateway exceptions. Write a test file. Should I add a test file to the repo? It's useful evidence. I'll create `test_checkout.py` as a scratch verification script — but adding files not asked for? A test file is reasonable and I'll mention it. Keep it as `verify_checkout.py`? Better name: `test_checkout.py` runnable with python3 directly (no pytest dependency assumption — pytest may not be installed). I'll write plain asserts runnable via `python3 test_checkout.py`, and also pytest-compatible (test_* functions with asserts). Let me check python version and pytest availability.
+     
+     Stress scenarios:
+     1. High concurrency, failure_rate=0: stock 5, 50 orders → successes must be exactly 5, stock 0, charged == 5*price.
+     2. High concurrency with failure_rate 0.25: invariants — stock >= 0, charged == successes*price, items sold == successes, no duplicate charge ids.
+     3. Same order_id concurrently x10: exactly one charge, one item delivered, all callers true... Actually all callers get True (shared outcome). Items sold must be 1, charges 1.
+     4. Payment raises exception → stock released, no charge, checkout raises.
+     5. Repeated sequential checkout of same order id after success → no second charge, no second item.
+     6. Reservation release path: charge fails → stock restored to initial.
+     7. quantity <=0 handling.
+     8. Oversell under a stock of 1 with many concurrent.
+     
+     Also a threaded test? asyncio.Lock doesn't protect across threads, and Inventory is asyncio-based — the interface is async, so threads aren't the target. Skip threads, but note the assumption: single event loop.
+     
+     Let me write the test.
+  💬 All five runs clean. Now let me stress the invariants harder than `main.py` does — the simulation only exercises 12 orders, a 25% failure rate, and unique order ids.
+  🔄 Prepare tool parameters...
+  🧰 call_9jwm95go | Write {'content': '"""Invariant checks for the...', 'path': 'test_checkout.py'}
+  🔠 call_9jwm95go Executed
+  🔄 Prepare tool parameters...
+  🧰 call_x13xs2mp | Shell {'command': 'python3 -c "import sys; pri...', 'purpose': 'Run the invariant checks'}  3.14.2 (main, Mar  6 2026, 19:06:18) [Clang 17.0.0 (clang-1700.6.4.2)]
+  PASS test_cancelled_checkout_does_not_leak_stock
+  Order dup-1: SUCCESS
+  PASS test_duplicate_order_id_charged_and_shipped_once
+  Order fail-1: payment failed, reservation released
+  PASS test_failed_payment_releases_the_reservation
+  PASS test_gateway_exception_releases_the_reservation
+  Order zero-1: invalid quantity 0
+  Order neg-1: invalid quantity -1
+  PASS test_invalid_quantity_rejected
+  Order o2: out of stock
+  Order o3: out of stock
+  Order o4: out of stock
+  Order o5: out of stock
+  Order o6: out of stock
+  Order o7: out of stock
+  Order o8: out of stock
+  Order o9: out of stock
+  Order o0: SUCCESS
+  Order o1: SUCCESS
+  Traceback (most recent call last):
+    File "/private/tmp/claude-502/s/693815930132/scratchpad/exp-new1/.cells/t8dcb38e5cc6c/workdir/test_checkout.py", line 191, in <module>
+      test()
+      ~~~~^^
+    File "/private/tmp/claude-502/s/693815930132/scratchpad/exp-new1/.cells/t8dcb38e5cc6c/workdir/test_checkout.py", line 82, in test_multi_quantity_orders_are_all_or_nothing
+      asyncio.run(scenario())
+      ~~~~~~~~~~~^^^^^^^^^^^^
+    File "/Users/gofrendigunawan/.pyenv/versions/3.14.2/lib/python3.14/asyncio/runners.py", line 204, in run
+      return runner.run(main)
+             ~~~~~~~~~~^^^^^^
+    File "/Users/gofrendigunawan/.pyenv/versions/3.14.2/lib/python3.14/asyncio/runners.py", line 127, in run
+      return self._loop.run_until_complete(task)
+             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+    File "/Users/gofrendigunawan/.pyenv/versions/3.14.2/lib/python3.14/asyncio/base_events.py", line 719, in run_until_complete
+      return future.result()
+             ~~~~~~~~~~~~~^^
+    File "/private/tmp/claude-502/s/693815930132/scratchpad/exp-new1/.cells/t8dcb38e5cc6c/workdir/test_checkout.py", line 78, in scenario
+      inventory, gateway, results = await _run(orders, 7, 0.0, "multi-qty")
+                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/private/tmp/claude-502/s/693815930132/scratchpad/exp-new1/.cells/t8dcb38e5cc6c/workdir/test_checkout.py", line 47, in _run
+      _assert_invariants(inventory, gateway, successes, initial_stock, label)
+      ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    File "/private/tmp/claude-502/s/693815930132/scratchpad/exp-new1/.cells/t8dcb38e5cc6c/workdir/test_checkout.py", line 25, in _assert_invariants
+      assert items_sold == successes, (
+             ^^^^^^^^^^^^^^^^^^^^^^^
+  AssertionError: multi-qty: 6 item(s) sold but 2 order(s) reported success
+
+  🔠 call_x13xs2mp Executed
+  🧠 The failure is in my test helper, not the code: `_assert_invariants` assumes 1 item per order. With quantity 3, 2 successes → 6 items. The per-charge amount assert also assumes PRICE. Fix the helper to use the order quantities: pass expected items and amounts.
+     
+     Let me restructure `_run` to compute expected items/amount from the orders and successes. Simpler: `_assert_invariants(inventory, gateway, successes, initial_stock, label, expected_items=None)` where expected_items defaults to successes. And the amount check: `total_charged == sum(amounts of charges)` and each charge amount equals qty*PRICE for that order id. Let me pass the orders dict so I can check amount per order.
+     
+     Rewrite helper:
+     
+     ```python
+     def _assert_invariants(inventory, gateway, results, orders, initial_stock, label):
+         qty = dict(orders)
+         successes = sum(results)
+         expected_items = sum(qty[oid] for oid, ok in zip([o for o,_ in orders], results) if ok)
+         ...
+     ```
+     But duplicate order ids in orders would break the dict; my tests use unique ids except the duplicate test which doesn't use _run. Fine.
+     
+     Check each charge amount == qty[order_id]*PRICE, and total == sum of that.
+  💬 The failure is in my test helper, not the fix: it assumed every order is 1 unit, but that scenario uses 3-unit orders (2 successes = 6 items). Let me make the assertions quantity-aware.
+  🔄 Prepare tool parameters...
+  🧰 call_u596f1oi | Edit {'path': 'test_checkout.py', 'old_text': 'def _assert_invariants(inve...', 'new_text': 'def _assert_invariants(inve...', 'purpose': 'Make invariant checks quant...'}
+  🔠 call_u596f1oi Executed
+  🔄 Prepare tool parameters...
+  🧰 call_va50dryo | Shell {'command': 'python3 test_checkout.py 2>...', 'purpose': 'Re-run invariant checks'}  PASS test_cancelled_checkout_does_not_leak_stock
+  PASS test_duplicate_order_id_charged_and_shipped_once
+  PASS test_failed_payment_releases_the_reservation
+  PASS test_gateway_exception_releases_the_reservation
+  PASS test_invalid_quantity_rejected
+  PASS test_multi_quantity_orders_are_all_or_nothing
+  PASS test_no_oversell_under_heavy_contention
+  PASS test_repeated_order_id_after_success_does_not_recharge
+  PASS test_stock_never_negative_with_failures
+  9 invariants passed
+
+  🔠 call_va50dryo Executed
+  🧠 All 9 pass, exit code 0. Now verify the tests actually catch the original bug — sanity check that the tests fail against the old code. That's important evidence that the tests are meaningful. Let me stash the new checkout/inventory/payments temporarily... I can reconstruct the originals in a temp dir and run the tests there.
+     
+     Do it: create /tmp/orig, write original three files (I have their content), copy test_checkout.py, run.
+     
+     Need pytest-compat? test file imports checkout module — fine.
+     
+     Let me do that in a temp dir.
+  💬 All 9 pass. Now the important control: do these tests actually catch the original bug? Let me run them against the pre-fix code in a scratch directory.
+  🔄 Prepare tool parameters...
+  🧰 call_br15pmn7 | Shell {'command': 'D=$(mktemp -d) && cp test_c...', 'purpose': 'Confirm tests fail on pre-f...'}  FAIL test_cancelled_checkout_does_not_leak_stock: AttributeError: module 'checkout' has no attribute '_order_outcomes'
+  FAIL test_duplicate_order_id_charged_and_shipped_once: AttributeError: module 'checkout' has no attribute '_order_outcomes'
+  FAIL test_failed_payment_releases_the_reservation: AttributeError: module 'checkout' has no attribute '_order_outcomes'
+  FAIL test_gateway_exception_releases_the_reservation: AttributeError: module 'checkout' has no attribute '_order_outcomes'
+  FAIL test_invalid_quantity_rejected: AttributeError: module 'checkout' has no attribute '_order_outcomes'
+  FAIL test_multi_quantity_orders_are_all_or_nothing: AttributeError: module 'checkout' has no attribute '_order_outcomes'
+  FAIL test_no_oversell_under_heavy_contention: AttributeError: module 'checkout' has no attribute '_order_outcomes'
+  FAIL test_repeated_order_id_after_success_does_not_recharge: AttributeError: module 'checkout' has no attribute '_order_outcomes'
+  FAIL test_stock_never_negative_with_failures: AttributeError: module 'checkout' has no attribute '_order_outcomes'
+
+  🔠 call_br15pmn7 Executed
+  🧠 The reset helper reaches into the new module. Make `_reset_order_registry` tolerant, then rerun on old code.
+  💬 The reset helper is coupled to the new module. Let me make it tolerant so the same tests can judge the old code.
+  🔄 Prepare tool parameters...
+  🧰 call_o48mbcvz | Edit {'new_text': 'def _reset_order_registry()...', 'old_text': 'def _reset_order_registry()...', 'path': 'test_checkout.py', 'purpose': 'Decouple test helper from n...'}
+  🔠 call_o48mbcvz Executed
+  🔄 Prepare tool parameters...
+  🧰 call_j4fvn3i5 | Shell {'command': 'D=$(ls -dt /var/folders/*/T...', 'purpose': 'Run tests against original ...'}  old-code dir: 
+  cp: /test_checkout.py: Read-only file system
+
+  🔠 call_j4fvn3i5 Executed
+  🧠 The temp dir path detection failed (macOS TMPDIR is /var/folders/.../T/). The glob `/var/folders/*/T/tmp.*` needs deeper nesting: /var/folders/xx/xxxxxx/T/tmp.xxx — two levels. Let me just redo the whole thing in a fresh temp dir explicitly with a known path, reusing the heredocs. Simpler: create dir under current workdir parent? Use `mktemp -d` and echo the path in the same command, then run everything in one go.
+  💬 Path lookup failed (macOS TMPDIR nesting). Let me redo it in one shot with a known path.
+  🔄 Prepare tool parameters...
+  🧰 call_h043uvme | Shell {'command': 'D=/tmp/checkout-orig-$$; mk...', 'purpose': 'Verify tests catch the orig...'}  wrote pre-fix code to /tmp/checkout-orig-71231
+  PASS test_cancelled_checkout_does_not_leak_stock
+  FAIL test_duplicate_order_id_charged_and_shipped_once: AssertionError: [True, True, True, True, True, False, False, False, False, False]
+  PASS test_failed_payment_releases_the_reservation
+  PASS test_gateway_exception_releases_the_reservation
+  FAIL test_invalid_quantity_rejected: AssertionError: 
+  FAIL test_multi_quantity_orders_are_all_or_nothing: AssertionError: multi-qty: 10 charge(s) for 2 successful order(s)
+  FAIL test_no_oversell_under_heavy_contention: AssertionError: heavy: 50 charge(s) for 5 successful order(s)
+  FAIL test_repeated_order_id_after_success_does_not_recharge: AssertionError: [{'order_id': 'again-1', 'amount': 100.0}, {'order_id': 'again-1', 'amount': 100.0}]
+  FAIL test_stock_never_negative_with_failures: AssertionError: mixed[0]: 27 charge(s) for 7 successful order(s)
+
+  🔠 call_h043uvme Executed
+  🧠 The control confirms the tests catch the real bugs:
+     - ghost charges: 27 charges for 7 successes, 50 charges for 5 successes, 10 charges for 2 successes
+     - duplicate order id: charged twice
+     - invalid quantity: not rejected
+     
+     Two tests pass on old code (cancelled, failed payment release) — the old code never reserves so nothing to leak; those are regression guards, not bug detectors. Fine, I'll be honest about that.
+     
+     Now clean up temp dir. Also check the current workdir tests still pass (after the helper edit) — rerun once. And verify main.py once more. Also clean /tmp/checkout-orig-*.
+     
+     Let me also double-check one risk: the `_order_outcomes` dict grows unboundedly per order id — worth mentioning as a note (production would bound it / use the DB). Also note the assumption of one event loop, since asyncio.Lock is loop-bound.
+     
+     Also I should double check: does `asyncio.shield(outcome)` where outcome is already done work? Yes.
+     
+     One more scenario worth testing: cancellation of the *waiter*. Not necessary.
+     
+     Potential issue: if the owner's `_process` raises, waiters get False but the exception only propagates to the owner. Acceptable, documented.
+     
+     Rerun final verification.
+  💬 The control confirms the tests are real: on the pre-fix code, **27 charges for 7 successes**, 50 charges for 5 successes, double charges for a repeated `order_id`, and negative quantities accepted. Let me re-run everything against the fixed code and clean up.
+  🔄 Prepare tool parameters...
+  🧰 call_68scrmpr | Shell {'command': 'rm -rf /tmp/checkout-orig-*...', 'purpose': 'Final verification and cleanup'}  PASS test_stock_never_negative_with_failures
+  
+  9 invariants passed
+  --- main.py x3 ---
+  Successful orders:  5
+  Items sold:         5  (initial stock: 5)
+  Remaining stock:    0
+  Total charged:      $500.00
+  Expected charge:    $500.00
+  Duplicate charges:  0
+  Successful orders:  5
+  Items sold:         5  (initial stock: 5)
+  Remaining stock:    0
+  Total charged:      $500.00
+  Expected charge:    $500.00
+  Duplicate charges:  0
+  Successful orders:  2
+  Items sold:         2  (initial stock: 5)
+  Remaining stock:    3
+  Total charged:      $200.00
+  Expected charge:    $200.00
+  Duplicate charges:  0
+
+  🔠 call_68scrmpr Executed
+  🧠 Everything passes, no ERROR lines. Summarize.
+     
+     Report: what changed, per file; evidence; honest notes:
+     - Incident 1's negative-stock symptom is not reproducible in this asyncio simulation because decrement re-checks; the check-then-act window was still the root cause and is now atomic. So "inventory never below zero" is now enforced by reserve() under a lock.
+     - The two guards that pass on old code too (release on failure/cancel) are regression guards.
+     - Notes/caveats: order registry unbounded in-process, one event loop only (asyncio.Lock is not thread-safe), no refund path needed because stock is taken before charge; if a charge succeeds but the process dies before response, idempotency record is in memory → in production use a durable idempotency store keyed by order_id (gateway side), and note gateway's _charged_orders is in-memory mock.
+     - Didn't change signatures.
+     - Behavior change: charge() now returns True (no re-bill) when the same order_id is charged again — that's the idempotency semantics; note it.
+     - Also checkout returns False for quantity<=0 / negative price where before it would... old code with quantity 0: check_stock(0) True, charge 0.0 → creates a charge record of 0. Now rejected.
+     
+     Also: the "item delivered" — the reservation is the delivery. Explain briefly.
+     
+     Keep it reasonably tight with a small file/line reference table maybe. Let me write the reply.
+  💬 Fixed and verified. `main.py` now reports no errors on every run, and 9 invariant tests pass.
+     
+     ## What was wrong
+     
+     All three defects were in `checkout.py`'s ordering, plus missing atomicity underneath:
+     
+     1. **TOCTOU on stock** — `check_stock()` and `decrement()` are two separate awaits, so many orders pass the check against the same 5 units. Whoever loses the race has already been charged.
+     2. **Charge before delivery** — `charge()` ran before `decrement()`. When the stock take failed, the money was kept and the customer got nothing: the ghost charge. Nothing compensated.
+     3. **No idempotency key** — nothing tied a charge to an order, so a retried or duplicated checkout billed the same `order_id` again.
+     
+     One correction to the report: the *negative stock* symptom doesn't reproduce in this simulation (it shows up as the charge/delivery mismatch — `$600–$900` charged against 5 successes). In single-threaded asyncio `decrement()` re-checks `_stock` before subtracting, so it fails rather than going negative. The check-then-act window is still the oversell root cause and only stayed non-negative by luck of where the `await` fell; under threads or multiple workers it goes negative.
+     
+     ## The fix
+     
+     **`inventory.py`** — added `reserve(quantity)` (check-and-take under one `asyncio.Lock`, no await between) and `release(quantity)`. `decrement`/`increment`/`check_stock` now also take the lock. Existing signatures untouched.
+     
+     **`payments.py`** — `charge()` is now idempotent per `order_id`: `_charged_orders` is the idempotency key, re-checked under a lock, so a repeat call returns `True` without billing again. Added `is_charged(order_id)`.
+     
+     **`checkout.py`** — inverted the flow so stock is taken *before* money:
+     
+     - `inventory.reserve()` → out of stock means no charge. The reservation **is** the delivery: once held, no later step can fail and strand a paying customer.
+     - `gateway.charge()` fails or raises (including cancellation) → `inventory.release()` returns the stock.
+     - Per-`order_id` future registry: a concurrent or repeated checkout joins the original attempt instead of reserving and charging a second time. Concurrent callers share one outcome.
+     - Rejects `quantity <= 0` and negative price.
+     
+     ## Evidence
+     
+     - `python3 main.py`: pre-fix charged `$600/$800/$900` for 5 successes; post-fix `Total charged == Expected charge` in all runs, `Duplicate charges: 0`, stock never negative.
+     - `python3 test_checkout.py` — 9 scenarios, all pass: 50 orders on 5 units (exactly 5 ship), 20 rounds of mixed failures, 3-unit all-or-nothing orders, 10 concurrent checkouts of one `order_id` (1 charge, 1 item), repeated id after success, payment failure releases the reservation, gateway exception releases it, cancellation mid-charge leaks nothing, invalid quantity.
+     - Control run against the original code: 27 charges for 7 successes, 50 for 5, 10 for 2, double charge on repeat id, bad quantity accepted — so the tests do detect the actual bugs. Two of them (cancellation, failure release) pass on old code too; they are regression guards, not detectors.
+     
+     ## Things you should know
+     
+     - **Behavior change in `charge()`**: a second call with an already-charged `order_id` returns `True` without billing. That is idempotency semantics, and it is what makes "charged at most once" hold at the gateway boundary — but any caller relying on it charging twice will see different behavior. Signature unchanged.
+     - **In-memory state**: both idempotency records (`PaymentGateway._charged_orders`, `checkout._order_outcomes`) are per-process. The order registry also grows without bound and ignores payload mismatch (same `order_id`, different quantity returns the first outcome). In production these belong in a durable store keyed by `order_id`, and a real gateway's idempotency key must be passed on the request.
+     - **One event loop assumed**: `asyncio.Lock` is not thread-safe, consistent with the existing async interfaces. Multiple workers need the durable store above, not a process lock.
+     - **Not added**: no refund path — none is needed while stock is reserved before charging, so there is no post-charge failure to unwind. If you later add a step after payment (tax, fulfilment), it needs compensation there.
+  💸 (Requests: 16 | Tool Calls: 20 | Total: 379504) Input: 365236 | Audio Input: 0 | Output: 14268 | Audio Output: 0 | Cache Read: 335104 | Cache Write: 0 | Details: {}
+Fixed and verified. [1;37mmain.py[0m now reports no errors on every run, and 9 invariant
+tests pass.
+
+[4;35mWhat was wrong[0m
+
+All three defects were in [1;37mcheckout.py[0m's ordering, plus missing atomicity
+underneath:
+
+[36m 1 [0m[1mTOCTOU on stock[0m — [1;37mcheck_stock()[0m and [1;37mdecrement()[0m are two separate awaits, so
+[36m   [0mmany orders pass the check against the same 5 units. Whoever loses the race
+[36m   [0mhas already been charged.
+[36m 2 [0m[1mCharge before delivery[0m — [1;37mcharge()[0m ran before [1;37mdecrement()[0m. When the stock take
+[36m   [0mfailed, the money was kept and the customer got nothing: the ghost charge.
+[36m   [0mNothing compensated.
+[36m 3 [0m[1mNo idempotency key[0m — nothing tied a charge to an order, so a retried or
+[36m   [0mduplicated checkout billed the same [1;37morder_id[0m again.
+
+One correction to the report: the [3mnegative stock[0m symptom doesn't reproduce in
+this simulation (it shows up as the charge/delivery mismatch — [1;37m$600–$900[0m charged
+against 5 successes). In single-threaded asyncio [1;37mdecrement()[0m re-checks [1;37m_stock[0m
+before subtracting, so it fails rather than going negative. The check-then-act
+window is still the oversell root cause and only stayed non-negative by luck of
+where the [1;37mawait[0m fell; under threads or multiple workers it goes negative.
+
+[4;35mThe fix[0m
+
+[1;37minventory.py[0m — added [1;37mreserve(quantity)[0m (check-and-take under one [1;37masyncio.Lock[0m,
+no await between) and [1;37mrelease(quantity)[0m. [1;37mdecrement[0m/[1;37mincrement[0m/[1;37mcheck_stock[0m now
+also take the lock. Existing signatures untouched.
+
+[1;37mpayments.py[0m — [1;37mcharge()[0m is now idempotent per [1;37morder_id[0m: [1;37m_charged_orders[0m is the
+idempotency key, re-checked under a lock, so a repeat call returns [1;37mTrue[0m without
+billing again. Added [1;37mis_charged(order_id)[0m.
+
+[1;37mcheckout.py[0m — inverted the flow so stock is taken [3mbefore[0m money:
+
+[1m • [0m[1;37minventory.reserve()[0m → out of stock means no charge. The reservation [1mis[0m the
+[1m   [0mdelivery: once held, no later step can fail and strand a paying customer.
+[1m • [0m[1;37mgateway.charge()[0m fails or raises (including cancellation) →
+[1m   [0m[1;37minventory.release()[0m returns the stock.
+[1m • [0mPer-[1;37morder_id[0m future registry: a concurrent or repeated checkout joins the
+[1m   [0moriginal attempt instead of reserving and charging a second time. Concurrent
+[1m   [0mcallers share one outcome.
+[1m • [0mRejects [1;37mquantity <= 0[0m and negative price.
+
+[4;35mEvidence[0m
+
+[1m • [0m[1;37mpython3 main.py[0m: pre-fix charged [1;37m$600/$800/$900[0m for 5 successes; post-fix
+[1m   [0m[1;37mTotal charged == Expected charge[0m in all runs, [1;37mDuplicate charges: 0[0m, stock
+[1m   [0mnever negative.
+[1m • [0m[1;37mpython3 test_checkout.py[0m — 9 scenarios, all pass: 50 orders on 5 units
+[1m   [0m(exactly 5 ship), 20 rounds of mixed failures, 3-unit all-or-nothing orders,
+[1m   [0m10 concurrent checkouts of one [1;37morder_id[0m (1 charge, 1 item), repeated id after
+[1m   [0msuccess, payment failure releases the reservation, gateway exception releases
+[1m   [0mit, cancellation mid-charge leaks nothing, invalid quantity.
+[1m • [0mControl run against the original code: 27 charges for 7 successes, 50 for 5,
+[1m   [0m10 for 2, double charge on repeat id, bad quantity accepted — so the tests do
+[1m   [0mdetect the actual bugs. Two of them (cancellation, failure release) pass on
+[1m   [0mold code too; they are regression guards, not detectors.
+
+[4;35mThings you should know[0m
+
+[1m • [0m[1mBehavior change in [0m[1;37mcharge()[0m: a second call with an already-charged [1;37morder_id[0m
+[1m   [0mreturns [1;37mTrue[0m without billing. That is idempotency semantics, and it is what
+[1m   [0mmakes "charged at most once" hold at the gateway boundary — but any caller
+[1m   [0mrelying on it charging twice will see different behavior. Signature
+[1m   [0munchanged.
+[1m • [0m[1mIn-memory state[0m: both idempotency records ([1;37mPaymentGateway._charged_orders[0m,
+[1m   [0m[1;37mcheckout._order_outcomes[0m) are per-process. The order registry also grows
+[1m   [0mwithout bound and ignores payload mismatch (same [1;37morder_id[0m, different quantity
+[1m   [0mreturns the first outcome). In production these belong in a durable store
+[1m   [0mkeyed by [1;37morder_id[0m, and a real gateway's idempotency key must be passed on the
+[1m   [0mrequest.
+[1m • [0m[1mOne event loop assumed[0m: [1;37masyncio.Lock[0m is not thread-safe, consistent with the
+[1m   [0mexisting async interfaces. Multiple workers need the durable store above, not
+[1m   [0ma process lock.
+[1m • [0m[1mNot added[0m: no refund path — none is needed while stock is reserved before
+[1m   [0mcharging, so there is no post-charge failure to unwind. If you later add a
+[1m   [0mstep after payment (tax, fulfilment), it needs compensation there.To run again: zrb chat --message '# E-Commerce Checkout Service
+
+Users have reported two production incidents:
+
+1. **Overselling**: Items are sometimes sold even when out of stock. Inventory goes negative.
+2. **Ghost charges**: Customers are occasionally charged but receive no item, with no record of a successful order.
+
+The checkout flow is in `checkout.py`. It uses `inventory.py` (stock management) and `payments.py` (mock payment gateway).
+
+`main.py` runs a concurrent simulation — run it to reproduce the issues.
+
+Fix the checkout logic. The fix must ensure:
+- Inventory never goes below zero
+- Every successful charge corresponds to exactly one item delivered
+- No order is charged more than once
+
+Do not change the public interfaces of `Inventory` or `PaymentGateway`. You may add methods to them.
+' --model ollama:deepseek-v4.1-flash:cloud --session t8dcb38e5cc6c --yolo true --interactive false
+Session: t8dcb38e5cc6c
+Fixed and verified. `main.py` now reports no errors on every run, and 9 invariant tests pass.
+
+## What was wrong
+
+All three defects were in `checkout.py`'s ordering, plus missing atomicity underneath:
+
+1. **TOCTOU on stock** — `check_stock()` and `decrement()` are two separate awaits, so many orders pass the check against the same 5 units. Whoever loses the race has already been charged.
+2. **Charge before delivery** — `charge()` ran before `decrement()`. When the stock take failed, the money was kept and the customer got nothing: the ghost charge. Nothing compensated.
+3. **No idempotency key** — nothing tied a charge to an order, so a retried or duplicated checkout billed the same `order_id` again.
+
+One correction to the report: the *negative stock* symptom doesn't reproduce in this simulation (it shows up as the charge/delivery mismatch — `$600–$900` charged against 5 successes). In single-threaded asyncio `decrement()` re-checks `_stock` before subtracting, so it fails rather than going negative. The check-then-act window is still the oversell root cause and only stayed non-negative by luck of where the `await` fell; under threads or multiple workers it goes negative.
+
+## The fix
+
+**`inventory.py`** — added `reserve(quantity)` (check-and-take under one `asyncio.Lock`, no await between) and `release(quantity)`. `decrement`/`increment`/`check_stock` now also take the lock. Existing signatures untouched.
+
+**`payments.py`** — `charge()` is now idempotent per `order_id`: `_charged_orders` is the idempotency key, re-checked under a lock, so a repeat call returns `True` without billing again. Added `is_charged(order_id)`.
+
+**`checkout.py`** — inverted the flow so stock is taken *before* money:
+
+- `inventory.reserve()` → out of stock means no charge. The reservation **is** the delivery: once held, no later step can fail and strand a paying customer.
+- `gateway.charge()` fails or raises (including cancellation) → `inventory.release()` returns the stock.
+- Per-`order_id` future registry: a concurrent or repeated checkout joins the original attempt instead of reserving and charging a second time. Concurrent callers share one outcome.
+- Rejects `quantity <= 0` and negative price.
+
+## Evidence
+
+- `python3 main.py`: pre-fix charged `$600/$800/$900` for 5 successes; post-fix `Total charged == Expected charge` in all runs, `Duplicate charges: 0`, stock never negative.
+- `python3 test_checkout.py` — 9 scenarios, all pass: 50 orders on 5 units (exactly 5 ship), 20 rounds of mixed failures, 3-unit all-or-nothing orders, 10 concurrent checkouts of one `order_id` (1 charge, 1 item), repeated id after success, payment failure releases the reservation, gateway exception releases it, cancellation mid-charge leaks nothing, invalid quantity.
+- Control run against the original code: 27 charges for 7 successes, 50 for 5, 10 for 2, double charge on repeat id, bad quantity accepted — so the tests do detect the actual bugs. Two of them (cancellation, failure release) pass on old code too; they are regression guards, not detectors.
+
+## Things you should know
+
+- **Behavior change in `charge()`**: a second call with an already-charged `order_id` returns `True` without billing. That is idempotency semantics, and it is what makes "charged at most once" hold at the gateway boundary — but any caller relying on it charging twice will see different behavior. Signature unchanged.
+- **In-memory state**: both idempotency records (`PaymentGateway._charged_orders`, `checkout._order_outcomes`) are per-process. The order registry also grows without bound and ignores payload mismatch (same `order_id`, different quantity returns the first outcome). In production these belong in a durable store keyed by `order_id`, and a real gateway's idempotency key must be passed on the request.
+- **One event loop assumed**: `asyncio.Lock` is not thread-safe, consistent with the existing async interfaces. Multiple workers need the durable store above, not a process lock.
+- **Not added**: no refund path — none is needed while stock is reserved before charging, so there is no post-charge failure to unwind. If you later add a step after payment (tax, fulfilment), it needs compensation there.

@@ -1,0 +1,53 @@
+import asyncio
+
+
+class Inventory:
+    def __init__(self, stock: int):
+        self._stock = stock
+        self._lock = asyncio.Lock()
+
+    async def check_stock(self, quantity: int) -> bool:
+        await asyncio.sleep(0.02)
+        async with self._lock:
+            return self._stock >= quantity
+
+    async def decrement(self, quantity: int) -> bool:
+        await asyncio.sleep(0.02)
+        async with self._lock:
+            if self._stock >= quantity:
+                self._stock -= quantity
+                return True
+            return False
+
+    async def increment(self, quantity: int) -> None:
+        await asyncio.sleep(0.01)
+        async with self._lock:
+            self._stock += quantity
+
+    async def reserve(self, quantity: int) -> bool:
+        """Atomically check for and take `quantity` units.
+
+        Unlike check_stock() followed by decrement(), the check and the take
+        happen under a single lock, so no other coroutine can slip between
+        them. A True return means the units are already held by the caller.
+        """
+        if quantity <= 0:
+            raise ValueError(f"quantity must be positive, got {quantity}")
+        await asyncio.sleep(0.02)
+        async with self._lock:
+            if self._stock < quantity:
+                return False
+            self._stock -= quantity
+            return True
+
+    async def release(self, quantity: int) -> None:
+        """Give back units held by reserve(). Used to unwind a failed checkout."""
+        if quantity <= 0:
+            raise ValueError(f"quantity must be positive, got {quantity}")
+        await asyncio.sleep(0.01)
+        async with self._lock:
+            self._stock += quantity
+
+    @property
+    def stock(self) -> int:
+        return self._stock

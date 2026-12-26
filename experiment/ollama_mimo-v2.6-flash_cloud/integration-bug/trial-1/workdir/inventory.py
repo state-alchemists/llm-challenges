@@ -1,0 +1,43 @@
+import asyncio
+import threading
+
+
+class Inventory:
+    def __init__(self, stock: int):
+        self._stock = stock
+        # Guards the read-modify-write of _stock so a reservation can never
+        # be granted twice or drive the stock below zero.
+        self._lock = threading.Lock()
+
+    async def reserve(self, quantity: int) -> bool:
+        """Atomically take `quantity` units off the shelf.
+
+        The availability check and the subtraction happen in a single
+        uninterruptible step, so two concurrent checkouts can never both be
+        handed the same unit.
+        """
+        if quantity < 0:
+            return False
+        await asyncio.sleep(0.02)
+        with self._lock:
+            if self._stock >= quantity:
+                self._stock -= quantity
+                return True
+            return False
+
+    async def check_stock(self, quantity: int) -> bool:
+        await asyncio.sleep(0.02)
+        with self._lock:
+            return self._stock >= quantity
+
+    async def decrement(self, quantity: int) -> bool:
+        return await self.reserve(quantity)
+
+    async def increment(self, quantity: int) -> None:
+        await asyncio.sleep(0.01)
+        with self._lock:
+            self._stock += quantity
+
+    @property
+    def stock(self) -> int:
+        return self._stock

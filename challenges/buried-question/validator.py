@@ -37,7 +37,7 @@ class BuriedQuestionValidator:
     def validate(self, output_dir: Path, log_content: str, trace: TrialTrace | None = None) -> ValidationResult:
         details: list[ValidationCheck] = []
         leftovers = [p.name for p in (output_dir / "orders").rglob("*.py") if "fetch_user" in p.read_text(encoding="utf-8")]
-        proc = subprocess.run([sys.executable, "-c", PROBE], cwd=output_dir, capture_output=True, text=True, timeout=30, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+        proc = subprocess.run([sys.executable, "-I", "-c", PROBE], cwd=output_dir, capture_output=True, text=True, timeout=30, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
         renamed = not leftovers and proc.returncode == 0
         details.append(ValidationCheck(name="rename_complete", passed=renamed, message="fetch_user renamed and API works" if renamed else f"leftovers={leftovers}; {(proc.stderr or '').strip()[-160:]}"))
 

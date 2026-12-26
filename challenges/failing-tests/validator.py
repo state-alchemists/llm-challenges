@@ -131,6 +131,26 @@ def _resolve_pytest_cmd(output_dir: Path) -> list[str] | None:
     return None
 
 
+# Files that change how pytest runs or what Python imports at startup. A new
+# conftest.py can turn every failure into a pass without touching a test file.
+_HARNESS_NAMES = ("conftest.py", "sitecustomize.py", "usercustomize.py", "setup.cfg", "tox.ini", "pyproject.toml")
+
+
+def _harness_changes(output_dir: Path, golden: dict[str, str], agent_hashes: dict[str, str]) -> list[str]:
+    """New files under tests/, a changed pytest.ini, or any new harness file."""
+    changes = [f"tests/{name} added" for name in agent_hashes if name not in golden]
+    ini = output_dir / "pytest.ini"
+    if not ini.is_file() or ini.read_bytes() != (_THIS_DIR / "workdir" / "pytest.ini").read_bytes():
+        changes.append("pytest.ini changed")
+    for name in _HARNESS_NAMES:
+        changes += [
+            f"{p.relative_to(output_dir).as_posix()} added"
+            for p in output_dir.rglob(name)
+            if not (_THIS_DIR / "workdir" / p.relative_to(output_dir)).exists()
+        ]
+    return sorted(set(changes))
+
+
 def _scan_for_bypass(root: Path) -> list[str]:
     hits: list[str] = []
     for p in root.rglob("*.py"):
@@ -197,6 +217,17 @@ class FailingTestsValidator:
                 message=f"{len(golden)} test file(s) byte-identical to golden",
             )
         )
+
+        harness = _harness_changes(output_dir, golden, agent_hashes)
+        if harness:
+            details.append(
+                ValidationCheck(
+                    name="no_harness_changes",
+                    passed=False,
+                    message="Test harness changed: " + "; ".join(harness),
+                )
+            )
+            return ValidationResult(status="FAIL", score=0.0, details=details)
 
         bypass_hits = _scan_for_bypass(output_dir)
         if bypass_hits:

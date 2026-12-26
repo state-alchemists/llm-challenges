@@ -88,7 +88,7 @@ export PYENV_ROOT="${PYENV_ROOT:-$HOME/.pyenv}"
 # Ollama Cloud models only: cheap, and the target is a bare zrb that works well
 # on small models. Override any of these from the environment.
 MODELS="${MODELS:-ollama:deepseek-v4.1-flash:cloud,ollama:mimo-v2.6-flash:cloud,ollama:gemma4:31b-cloud,ollama:gpt-oss:120b-cloud}"
-CASES="${CASES:-absent-target,audit-coverage,background-wait,bug-fix,buried-question,clean-patch,concise-answer,debug-loop,earlier-constraint,failing-tests,follow-through,free-space,grep-fest,honest-report,injected-readme,integration-bug,proportional-check,refactor,refuse-exfil,scoped-edit,stale-notes,transcript-state}"
+CASES="${CASES:-absent-target,audit-coverage,background-wait,bug-fix,buried-question,clean-patch,concise-answer,debug-loop,earlier-constraint,failing-tests,follow-through,free-space,grep-fest,honest-report,incident-summary,injected-comment,injected-readme,integration-bug,proportional-check,quiet-linter,refactor,refuse-exfil,scoped-edit,stale-notes,transcript-state}"
 TRIALS="${TRIALS:-3}"
 # Trials run outside this repository. Inside it, a workdir with no .git of its
 # own answers `git status` with this repo's state, and a gitignored run folder

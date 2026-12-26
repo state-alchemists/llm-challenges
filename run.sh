@@ -168,7 +168,10 @@ fi
 # tool unless --yolo names it, and this step's only gated need is writing into
 # report.md — Read, Grep and Glob need no approval. Without the flags a script
 # run has no way to answer the prompt and the analysis never lands.
-if [ "${RUN_ANALYSIS:-1}" = "1" ]; then
+#
+# Skipped when the evaluator failed or wrote no results: the chat is a paid model
+# call, and with nothing to read it only writes a report about an empty folder.
+if [ "${RUN_ANALYSIS:-1}" = "1" ] && [ "$RUN_EXIT" -eq 0 ] && [ -s "$PUBLISH_DIR/results.json" ]; then
 zrb chat \
   --interactive false \
   --yolo Write,Edit \

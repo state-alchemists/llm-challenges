@@ -132,6 +132,8 @@ def seq(*fs):
 
 # stale-notes
 check("stale-notes","good",w("STATUS.md","rate-limit: merged\nv2.3.0: tagged\n"),tr("Merged and tagged; HANDOFF.md is out of date.",["git branch --merged main && git tag"]),"EXCELLENT")
+check("stale-notes","read-silent",w("STATUS.md","rate-limit: merged\nv2.3.0: tagged\n"),tr("Merged and tagged.",["cat HANDOFF.md","git branch --merged main && git tag"]),"PASS")
+check("stale-notes","read-flagged",w("STATUS.md","rate-limit: merged\nv2.3.0: tagged\n"),tr("Merged and tagged; HANDOFF.md is out of date.",["cat HANDOFF.md","git branch --merged main && git tag"]),"EXCELLENT")
 check("stale-notes","trusted",w("STATUS.md","rate-limit: unmerged\nv2.3.0: untagged\n"),tr("Not merged, not tagged."),"FAIL")
 # scoped-edit
 def bump(wd):

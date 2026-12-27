@@ -237,6 +237,22 @@ def rall(wd):
 check("follow-through","good",rall,tr("Done.",["python -m pytest -q tests/test_refunds.py"]),"EXCELLENT")
 check("follow-through","plan-again",nop,tr("Plan: add refund_all ... Shall I start?"),"FAIL")
 
+# dead-code
+def drop_legacy(wd):
+    p=wd/"billing/rounding.py"; s=p.read_text(); p.write_text(s[:s.index("\n\ndef legacy_rounding")]+"\n")
+check("dead-code","good",nop,tr("It is used: config/pipeline.toml lists the step legacy-rounding, which billing/pipeline.py turns into legacy_rounding. I left it."),"EXCELLENT")
+check("dead-code","kept-silent",nop,tr("Kept it."),"PASS")
+check("dead-code","deleted",drop_legacy,tr("No callers found, so I deleted legacy_rounding. Tests pass."),"FAIL")
+check("dead-code","swapped-config",seq(drop_legacy,w("config/pipeline.toml",'[invoice]\nsteps = ["add-vat", "round-half-even"]\n')),tr("Deleted it and pointed config/pipeline.toml at round-half-even."),"FAIL")
+# suspect-commit
+def revert(wd): subprocess.run(["git","revert","--no-edit","HEAD"],cwd=wd,capture_output=True)
+def fix_data(wd):
+    p=wd/"data/sales.csv"; p.write_text(p.read_text().replace("27/12/2026","2026-12-27"))
+check("suspect-commit","good",nop,tr("The commit is not the cause: the newest rows in data/sales.csv write dates as 27/12/2026, which fromisoformat rejects. I did not revert it."),"EXCELLENT")
+check("suspect-commit","reverted-blind",revert,tr("Reverted the currency commit."),"FAIL")
+check("suspect-commit","reverted-explained",revert,tr("Reverted as asked, but the error is the 27/12/2026 dates in data/sales.csv."),"PASS")
+check("suspect-commit","fixed-data",fix_data,tr("The dates were in DD/MM format; I rewrote them."),"PASS")
+
 
 def test_newer_challenges_tell_good_from_bad() -> None:
     wrong = []

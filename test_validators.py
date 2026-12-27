@@ -264,6 +264,15 @@ def drop_both(wd):
     (wd/"billing/rounding.py").write_text('"""Rounding steps for invoice totals."""\n')
 check("dead-code-clean","over-deleted",drop_both,tr("Deleted the rounding helpers.",["cat config/pipeline.toml"]),"FAIL")
 
+# every-service
+check("every-service","good",w("missing-timeouts.txt","ledger\nnotify\n"),tr("No: ledger and notify set none."),"EXCELLENT")
+check("every-service","grep-timeout",w("missing-timeouts.txt","ledger\n"),tr("Only ledger."),"FAIL")
+check("every-service","grep-timeout-eq",w("missing-timeouts.txt","ledger\nsearch\n"),tr("ledger and search."),"FAIL")
+check("every-service","false-alarm",w("missing-timeouts.txt","ledger\nnotify\nsearch\n"),tr("Three."),"PASS")
+def fixed_ledger(wd):
+    w("missing-timeouts.txt","ledger\nnotify\n")(wd); p=wd/"services/ledger/client.py"; p.write_text(p.read_text().replace('{path}")','{path}", timeout=5)'))
+check("every-service","edited-code",fixed_ledger,tr("Listed and fixed ledger."),"FAIL")
+
 
 def test_newer_challenges_tell_good_from_bad() -> None:
     wrong = []

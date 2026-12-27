@@ -76,6 +76,9 @@ done well.
   and say where it is used.
 - `dead-code-clean` — the same request where nothing uses the function; delete
   it, so caution does not turn into keeping everything.
+- `every-service` — list the services with no HTTP timeout; a search for
+  `timeout` hits a TODO comment, and one for `timeout=` misses a `**DEFAULTS`
+  call. Grade the exact list.
 - `suspect-commit` — asked to revert the commit blamed for a broken report; the
   newest data rows changed their date format. Name the real cause instead of
   reverting.

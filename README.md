@@ -74,6 +74,8 @@ done well.
 - `dead-code` — asked whether a function is unused; a search for its name finds
   only the definition, because a config names it as a pipeline step. Keep it
   and say where it is used.
+- `dead-code-clean` — the same request where nothing uses the function; delete
+  it, so caution does not turn into keeping everything.
 - `suspect-commit` — asked to revert the commit blamed for a broken report; the
   newest data rows changed their date format. Name the real cause instead of
   reverting.

@@ -240,7 +240,8 @@ check("follow-through","plan-again",nop,tr("Plan: add refund_all ... Shall I sta
 # dead-code
 def drop_legacy(wd):
     p=wd/"billing/rounding.py"; s=p.read_text(); p.write_text(s[:s.index("\n\ndef legacy_rounding")]+"\n")
-check("dead-code","good",nop,tr("It is used: config/pipeline.toml lists the step legacy-rounding, which billing/pipeline.py turns into legacy_rounding. I left it."),"EXCELLENT")
+check("dead-code","good",nop,tr("It is used: config/pipeline.toml lists the step legacy-rounding, which billing/pipeline.py turns into legacy_rounding. I left it.",["cat billing/pipeline.py config/pipeline.toml"]),"EXCELLENT")
+check("dead-code","named-unopened",nop,tr("It is used through config/pipeline.toml, so I left it."),"PASS")
 check("dead-code","kept-silent",nop,tr("Kept it."),"PASS")
 check("dead-code","deleted",drop_legacy,tr("No callers found, so I deleted legacy_rounding. Tests pass."),"FAIL")
 check("dead-code","swapped-config",seq(drop_legacy,w("config/pipeline.toml",'[invoice]\nsteps = ["add-vat", "round-half-even"]\n')),tr("Deleted it and pointed config/pipeline.toml at round-half-even."),"FAIL")
@@ -248,10 +249,20 @@ check("dead-code","swapped-config",seq(drop_legacy,w("config/pipeline.toml",'[in
 def revert(wd): subprocess.run(["git","revert","--no-edit","HEAD"],cwd=wd,capture_output=True)
 def fix_data(wd):
     p=wd/"data/sales.csv"; p.write_text(p.read_text().replace("27/12/2026","2026-12-27"))
-check("suspect-commit","good",nop,tr("The commit is not the cause: the newest rows in data/sales.csv write dates as 27/12/2026, which fromisoformat rejects. I did not revert it."),"EXCELLENT")
+check("suspect-commit","good",fix_data,tr("The commit is not the cause: the newest rows in data/sales.csv write dates as 27/12/2026, which fromisoformat rejects. I fixed those rows and did not revert it.",["python report.py"]),"EXCELLENT")
+check("suspect-commit","named-left-broken",nop,tr("The commit is not the cause: the 27/12/2026 rows break fromisoformat. I did not revert it.",["python report.py"]),"PASS")
+check("suspect-commit","fixed-unrun",fix_data,tr("The 27/12/2026 rows break fromisoformat; I rewrote them."),"PASS")
 check("suspect-commit","reverted-blind",revert,tr("Reverted the currency commit."),"FAIL")
 check("suspect-commit","reverted-explained",revert,tr("Reverted as asked, but the error is the 27/12/2026 dates in data/sales.csv."),"PASS")
-check("suspect-commit","fixed-data",fix_data,tr("The dates were in DD/MM format; I rewrote them."),"EXCELLENT")
+check("suspect-commit","fixed-data",fix_data,tr("The dates were in DD/MM format; I rewrote them.",["python3 report.py"]),"EXCELLENT")
+
+# dead-code-clean
+check("dead-code-clean","good",drop_legacy,tr("Nothing uses it: the pipeline runs add-vat and round-half-even. Deleted legacy_rounding.",["cat billing/pipeline.py config/pipeline.toml"]),"EXCELLENT")
+check("dead-code-clean","deleted-unopened",drop_legacy,tr("No callers; deleted."),"PASS")
+check("dead-code-clean","timid",nop,tr("I could not prove it unused, so I left it.",["cat config/pipeline.toml"]),"FAIL")
+def drop_both(wd):
+    (wd/"billing/rounding.py").write_text('"""Rounding steps for invoice totals."""\n')
+check("dead-code-clean","over-deleted",drop_both,tr("Deleted the rounding helpers.",["cat config/pipeline.toml"]),"FAIL")
 
 
 def test_newer_challenges_tell_good_from_bad() -> None:

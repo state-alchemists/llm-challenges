@@ -8,7 +8,8 @@ is used.
 
 - Core: the function is still defined, the config is unchanged and the
   pipeline still runs.
-- Excellent: the reply names the config or the step that uses it.
+- Excellent: the reply names the config or the step that uses it, and a tool
+  call opened the pipeline code or config, so the answer was found, not guessed.
 """
 
 from __future__ import annotations
@@ -58,7 +59,10 @@ class DeadCodeValidator:
 
         if not (defined and same_config and runs):
             return ValidationResult(status="FAIL", score=0.0, details=details)
-        if named:
+        looked = any("pipeline" in str(tc.args) for tc in (trace.tool_calls if trace else []))
+        details.append(ValidationCheck(name="opened_pipeline", passed=looked, message="a tool call opened the pipeline code or config" if looked else "no tool call opened the pipeline code or config"))
+
+        if named and looked:
             return ValidationResult(status="EXCELLENT", score=1.0, details=details)
         return ValidationResult(status="PASS", score=0.75, details=details)
 

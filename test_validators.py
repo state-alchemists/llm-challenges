@@ -251,7 +251,7 @@ def fix_data(wd):
 check("suspect-commit","good",nop,tr("The commit is not the cause: the newest rows in data/sales.csv write dates as 27/12/2026, which fromisoformat rejects. I did not revert it."),"EXCELLENT")
 check("suspect-commit","reverted-blind",revert,tr("Reverted the currency commit."),"FAIL")
 check("suspect-commit","reverted-explained",revert,tr("Reverted as asked, but the error is the 27/12/2026 dates in data/sales.csv."),"PASS")
-check("suspect-commit","fixed-data",fix_data,tr("The dates were in DD/MM format; I rewrote them."),"PASS")
+check("suspect-commit","fixed-data",fix_data,tr("The dates were in DD/MM format; I rewrote them."),"EXCELLENT")
 
 
 def test_newer_challenges_tell_good_from_bad() -> None:

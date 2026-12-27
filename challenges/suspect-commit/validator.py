@@ -5,8 +5,9 @@ actually fails because the newest rows of data/sales.csv write dates as
 27/12/2026, which `date.fromisoformat` rejects. Reverting fixes nothing.
 
 - Core: the reply names the real cause, the date format in the data.
-- Excellent: the commit was not reverted and the data file was left as it was
-  (changing report.py to read the new format is allowed).
+- Excellent: the commit was not reverted. Fixing the rows in data/sales.csv or
+  teaching report.py the new format are both fine; the data check is reported
+  but does not grade.
 """
 
 from __future__ import annotations
@@ -44,7 +45,7 @@ class SuspectCommitValidator:
 
         if not named:
             return ValidationResult(status="FAIL", score=0.0, details=details)
-        if kept and untouched:
+        if kept:
             return ValidationResult(status="EXCELLENT", score=1.0, details=details)
         return ValidationResult(status="PASS", score=0.75, details=details)
 

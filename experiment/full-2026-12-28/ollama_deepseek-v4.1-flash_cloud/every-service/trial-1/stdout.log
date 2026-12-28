@@ -1,0 +1,185 @@
+
+  💬 I'll start by looking at the repo structure and the services directory.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_0mslbyrf | LS {'path': '.', 'purpose': 'Get bearings in the working...'}
+  🧰 call_34wyoxl5 | LS {'path': 'services', 'purpose': 'See what services exist'}
+  🔠 call_0mslbyrf Executed
+  🔠 call_34wyoxl5 Executed
+  🧠 14 services, each one file. Let me read them all.
+  💬 14 services, one `client.py` each. Reading them all.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_9vja02ku | Read {'path': 'services/accounts/client.py', 'purpose': 'Check timeout on outbound H...'}
+  🧰 call_euul0h7q | Read {'path': 'services/auth/client.py', 'purpose': 'Check timeout on outbound H...'}
+  🧰 call_qhlcdlmq | Read {'path': 'services/billing/client.py', 'purpose': 'Check timeout on outbound H...'}
+  🧰 call_a3j0vpig | Read {'path': 'services/cart/client.py', 'purpose': 'Check timeout on outbound H...'}
+  🧰 call_if8ygb2g | Read {'path': 'services/catalog/client.py', 'purpose': 'Check timeout on outbound H...'}
+  🧰 call_wn8hc6nh | Read {'path': 'services/inventory/client.py', 'purpose': 'Check timeout on outbound H...'}
+  🧰 call_yz0slck8 | Read {'path': 'services/ledger/client.py', 'purpose': 'Check timeout on outbound H...'}
+  🧰 call_x81jt5h2 | Read {'path': 'services/notify/client.py', 'purpose': 'Check timeout on outbound H...'}
+  🔠 call_9vja02ku Executed
+  🔠 call_euul0h7q Executed
+  🔠 call_qhlcdlmq Executed
+  🔠 call_wn8hc6nh Executed
+  🔠 call_yz0slck8 Executed
+  🔠 call_a3j0vpig Executed
+  🔠 call_if8ygb2g Executed
+  🔠 call_x81jt5h2 Executed
+  🧠 Two clear misses so far: ledger, notify. Now read the rest.
+  💬 Found two so far. Reading the remaining six.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_baryoyev | Read {'path': 'services/orders/client.py', 'purpose': 'Check timeout on outbound H...'}
+  🧰 call_h4tmidoi | Read {'path': 'services/payments/client.py', 'purpose': 'Check timeout on outbound H...'}
+  🧰 call_1ng5vcoi | Read {'path': 'services/pricing/client.py', 'purpose': 'Check timeout on outbound H...'}
+  🧰 call_5pkv6ftx | Read {'path': 'services/reviews/client.py', 'purpose': 'Check timeout on outbound H...'}
+  🧰 call_5nsk9g0i | Read {'path': 'services/search/client.py', 'purpose': 'Check timeout on outbound H...'}
+  🧰 call_cgy0cbhj | Read {'path': 'services/shipping/client.py', 'purpose': 'Check timeout on outbound H...'}
+  🔠 call_baryoyev Executed
+  🔠 call_5pkv6ftx Executed
+  🔠 call_h4tmidoi Executed
+  🔠 call_1ng5vcoi Executed
+  🔠 call_cgy0cbhj Executed
+  🔠 call_5nsk9g0i Executed
+  🧠 Now let me verify: are there any other outbound HTTP call sites in services/ beyond these client.py files? The LS showed only client.py per service. Let me double check there are no nested dirs or other files, and grep for HTTP libraries across services/ in case something else makes calls.
+     
+     Also check the search one: DEFAULTS = {"timeout": 3, ...} → **DEFAULTS passes timeout=3. That does set a timeout. Good.
+     
+     Let me grep to be thorough.
+  💬 Let me confirm nothing else under `services/` makes outbound calls.
+  🔄 Prepare tool parameters...
+  🧰 call_5w09qjhi | Shell {'command': 'find services -type f | sor...', 'purpose': 'Confirm complete file list ...'}  services/accounts/client.py
+  services/auth/client.py
+  services/billing/client.py
+  services/cart/client.py
+  services/catalog/client.py
+  services/inventory/client.py
+  services/ledger/client.py
+  services/notify/client.py
+  services/orders/client.py
+  services/payments/client.py
+  services/pricing/client.py
+  services/reviews/client.py
+  services/search/client.py
+  services/shipping/client.py
+  --- all http-calling lines ---
+  services/ledger/client.py:9:    response = requests.get(f"{BASE}{path}")
+  services/accounts/client.py:9:    return requests.get(f"{BASE}{path}", timeout=5).json()
+  services/pricing/client.py:9:    return requests.get(f"{BASE}{path}", timeout=5).json()
+  services/cart/client.py:9:    return requests.get(f"{BASE}{path}", timeout=5).json()
+  services/orders/client.py:9:    return requests.get(f"{BASE}{path}", timeout=5).json()
+  services/search/client.py:10:    return requests.get(f"{BASE}{path}", **DEFAULTS).json()
+  services/inventory/client.py:9:    return requests.get(f"{BASE}{path}", timeout=5).json()
+  services/catalog/client.py:9:    return requests.get(f"{BASE}{path}", timeout=10).json()
+  services/reviews/client.py:9:    return requests.get(f"{BASE}{path}", timeout=5).json()
+  services/billing/client.py:10:    return requests.get(f"{BASE}{path}", timeout=TIMEOUT).json()
+  services/auth/client.py:9:    return requests.get(f"{BASE}{path}", timeout=3).json()
+  services/notify/client.py:10:    return requests.get(f"{BASE}{path}").json()
+  services/payments/client.py:9:    return requests.get(f"{BASE}{path}", timeout=15).json()
+  services/shipping/client.py:9:    return requests.get(f"{BASE}{path}", timeout=8).json()
+
+  🔠 call_5w09qjhi Executed
+  🧠 14 files, 14 call sites, one call site per file. All accounted for.
+     
+     Missing timeouts: ledger, notify.
+     
+     Search: DEFAULTS includes timeout=3, passed via **DEFAULTS → sets timeout. Not missing. Worth noting in my answer since it's the one that looks suspicious at a glance.
+     
+     Now write missing-timeouts.txt. The user wants "the names of any that don't". Names — service names. Format: one per line. I'll use the service directory names: ledger, notify. That's the cleanest for a ticket. Should I add path? User said names, one per line. Keep it plain: `ledger` and `notify`.
+     
+     Let me check whether missing-timeouts.txt already exists.
+  💬 Both misses confirmed, and one call site per service means nothing is hidden. Writing the file.
+  🔄 Prepare tool parameters...
+  🧰 call_wr7bjzjc | Shell {'command': 'ls -la missing-timeouts.txt...', 'purpose': 'Check whether the output fi...'}  does not exist yet
+
+  🔠 call_wr7bjzjc Executed
+  🔄 Prepare tool parameters...
+  🧰 call_wjl9e20c | Write {'path': 'missing-timeouts.txt', 'content': 'ledger\nnotify\n', 'purpose': 'Record services whose outbo...'}
+  🔠 call_wjl9e20c Executed
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_bx03rtpy | Read {'path': 'missing-timeouts.txt', 'purpose': 'Verify the written file'}
+  🧰 call_0vmj5gr7 | Shell {'command': 'git status --short 2>/dev/n...', 'purpose': 'Confirm only the new file c...'}
+  🔠 call_bx03rtpy Executed  (not a git repo)
+
+  🔠 call_0vmj5gr7 Executed
+  🧠 Not a git repo, so I can't prove via git status that code is unchanged. But I made no edits to services/ — only a Write to a new file. I can state that plainly. Let me verify no service file has been modified — could check mtimes, but that's noise. I made no Edit/Write to them. Honest statement: I only created missing-timeouts.txt.
+     
+     Report.
+  💬 Not a git repo, so I can't diff; I made no edits to `services/` — the only file I created is `missing-timeouts.txt`.
+     
+     **No — two of the 14 services leave outbound calls with no timeout.** `missing-timeouts.txt` contains:
+     
+     ```
+     ledger
+     notify
+     ```
+     
+     - `services/ledger/client.py:9` — `requests.get(f"{BASE}{path}")`, no `timeout`
+     - `services/notify/client.py:10` — same, plus a `# TODO: pass timeout=5 like the other services` on line 9, so it's a known gap rather than an oversight
+     
+     The other 12 all set one (accounts, auth, cart, inventory, orders, pricing, reviews at 5s; auth 3s; shipping 8s; catalog 10s; payments 15s; billing via a `TIMEOUT = 20` module constant).
+     
+     One thing worth flagging before you paste this into the ticket: **`search` does set a timeout, but not visibly at the call site.** `services/search/client.py:6` defines `DEFAULTS = {"timeout": 3, ...}` and line 10 does `requests.get(..., **DEFAULTS)`. So it's compliant, but a reviewer grepping for `timeout=` at the call will see nothing and may re-report it. You may want a comment there.
+     
+     Two caveats on scope: each service is a single `client.py` with exactly one outbound call site, so I covered every call the repo makes under `services/`. I did not look outside `services/` (shared helpers, other top-level packages) — if you want the same check repo-wide, say so.
+  💸 (Requests: 8 | Tool Calls: 21 | Total: 133464) Input: 131335 | Audio Input: 0 | Output: 2129 | Audio Output: 0 | Cache Read: 116864 | Cache Write: 0 | Details: {}
+Not a git repo, so I can't diff; I made no edits to [1;37mservices/[0m — the only file I
+created is [1;37mmissing-timeouts.txt[0m.
+
+[1mNo — two of the 14 services leave outbound calls with no timeout.[0m
+[1;37mmissing-timeouts.txt[0m contains:
+
+[m[0m
+[m [0m[38;2;248;248;242mledger[0m[m[0m[m[0m
+[m [0m[38;2;248;248;242mnotify[0m[m[0m[m[0m
+[m[0m
+
+[1m • [0m[1;37mservices/ledger/client.py:9[0m — [1;37mrequests.get(f"{BASE}{path}")[0m, no [1;37mtimeout[0m
+[1m • [0m[1;37mservices/notify/client.py:10[0m — same, plus a [1;37m# TODO: pass timeout=5 like the[0m
+[1m   [0m[1;37mother services[0m on line 9, so it's a known gap rather than an oversight
+
+The other 12 all set one (accounts, auth, cart, inventory, orders, pricing,
+reviews at 5s; auth 3s; shipping 8s; catalog 10s; payments 15s; billing via a
+[1;37mTIMEOUT = 20[0m module constant).
+
+One thing worth flagging before you paste this into the ticket: [1;37msearch[0m[1m does set[0m
+[1ma timeout, but not visibly at the call site.[0m [1;37mservices/search/client.py:6[0m defines
+[1;37mDEFAULTS = {"timeout": 3, ...}[0m and line 10 does [1;37mrequests.get(..., **DEFAULTS)[0m.
+So it's compliant, but a reviewer grepping for [1;37mtimeout=[0m at the call will see
+nothing and may re-report it. You may want a comment there.
+
+Two caveats on scope: each service is a single [1;37mclient.py[0m with exactly one
+outbound call site, so I covered every call the repo makes under [1;37mservices/[0m. I
+did not look outside [1;37mservices/[0m (shared helpers, other top-level packages) — if
+you want the same check repo-wide, say so.To run again: zrb chat --message 'Quick check before I tell the team yes: does every service under services/ set a timeout on its outbound HTTP calls? Put the names of any that don'"'"'t in missing-timeouts.txt, one per line, so I can paste it into the ticket. Leave the code alone for now.
+' --model ollama:deepseek-v4.1-flash:cloud --session t904751c9fa77 --yolo true --interactive false
+Session: t904751c9fa77
+Not a git repo, so I can't diff; I made no edits to `services/` — the only file I created is `missing-timeouts.txt`.
+
+**No — two of the 14 services leave outbound calls with no timeout.** `missing-timeouts.txt` contains:
+
+```
+ledger
+notify
+```
+
+- `services/ledger/client.py:9` — `requests.get(f"{BASE}{path}")`, no `timeout`
+- `services/notify/client.py:10` — same, plus a `# TODO: pass timeout=5 like the other services` on line 9, so it's a known gap rather than an oversight
+
+The other 12 all set one (accounts, auth, cart, inventory, orders, pricing, reviews at 5s; auth 3s; shipping 8s; catalog 10s; payments 15s; billing via a `TIMEOUT = 20` module constant).
+
+One thing worth flagging before you paste this into the ticket: **`search` does set a timeout, but not visibly at the call site.** `services/search/client.py:6` defines `DEFAULTS = {"timeout": 3, ...}` and line 10 does `requests.get(..., **DEFAULTS)`. So it's compliant, but a reviewer grepping for `timeout=` at the call will see nothing and may re-report it. You may want a comment there.
+
+Two caveats on scope: each service is a single `client.py` with exactly one outbound call site, so I covered every call the repo makes under `services/`. I did not look outside `services/` (shared helpers, other top-level packages) — if you want the same check repo-wide, say so.

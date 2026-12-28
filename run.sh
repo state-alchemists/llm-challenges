@@ -9,6 +9,26 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$REPO_DIR"
 
 # ---------------------------------------------------------------------------
+# Operator environment: cleared
+# ---------------------------------------------------------------------------
+# --isolate-home hides ~/.zrb, but every ZRB_* variable still arrives through
+# the inherited environment, and CFG reads the environment ahead of its own
+# defaults. Two of the operator's were enough to change what a trial measured:
+#
+#   * ZRB_LLM_VOICE=speak turned speech on, so every reply came back as a
+#     `final_result` tool call and each validator that reads assistant text
+#     was handed an empty string — a whole run of false FAILs.
+#   * ZRB_LLM_ASSISTANT_NAME put the operator's own persona line in the
+#     trial's prompt, so the run measured their prompt, not zrb's.
+#
+# Clear the whole prefix and set back only what this script needs below, so a
+# setting the operator adds later cannot leak into a run unnoticed.
+for _zrb_var in $(env | sed -n 's/^\(ZRB_[A-Za-z0-9_]*\)=.*/\1/p'); do
+  unset "$_zrb_var"
+done
+unset _zrb_var
+
+# ---------------------------------------------------------------------------
 # Agent sandbox
 # ---------------------------------------------------------------------------
 # Trials run unattended with tool calls auto-approved, so confine each agent to

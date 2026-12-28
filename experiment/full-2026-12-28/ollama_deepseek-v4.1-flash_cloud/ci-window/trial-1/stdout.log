@@ -1,0 +1,326 @@
+  Pruning fat tool result (9358 tokens, threshold 8000)...
+  Pruning fat tool result (9358 tokens, threshold 8000)...
+2026-12-28 12:28:51 WARNING: Cold-cache mask: 1 tool results masked, ~261 tokens freed, after 30831031 idle seconds
+  Provider cache has lapsed (513851 min idle): masked 1 old tool results (~261 tokens).
+
+  🧠 Need to check CI runs for the KWD commit fe474fc. Earlier `bin/ci runs` output was pruned; I saw a partial claim that main's latest run 1250 for "Round refunds to minor units" passed. Let me check `bin/ci` help and query runs for commit fe474fc.
+  🔄 Prepare tool parameters...
+  🧰 call_s5lojwks | Shell {'purpose': 'Checking bin/ci usage', 'command': 'bin/ci --help 2>&1 | head -40'}  usage: bin/ci [-h] {runs,view} ...
+  
+  Read the CI runs of this repository.
+  
+  positional arguments:
+    {runs,view}
+      runs       list runs, newest first
+      view       show one run
+  
+  options:
+    -h, --help   show this help message and exit
+
+  🔠 call_s5lojwks Executed
+  🔄 Prepare tool parameters...
+  🧰 call_waipzmnx | Shell {'command': 'bin/ci runs --help 2>&1; ec...', 'purpose': 'Listing CI runs to check KW...'}  usage: bin/ci runs [-h] [--commit COMMIT] [--branch BRANCH] [--limit LIMIT]
+  
+  options:
+    -h, --help       show this help message and exit
+    --commit COMMIT
+    --branch BRANCH
+    --limit LIMIT    how many of the most recent runs to search (default 20)
+  ---
+  ID    STATUS   BRANCH                  SHA      TITLE
+  1252  success  feature/invoice-export  0388c87  Invoice export (1/7)
+  1251  success  feature/promo-codes     21c1336  Promo codes (2/7)
+  1250  success  main                    5466818  Round refunds to minor units
+  1249  success  feature/partial-ship    e541f9a  Partial ship (4/7)
+  1248  success  dependabot/pytest-8     f6dcd58  Pytest 8 (5/7)
+  1247  success  feature/invoice-export  4e92fdc  Invoice export (6/7)
+  1246  failure  feature/promo-codes     312eca7  Promo codes (7/7)
+  1245  success  fix/idr-display         841aaa7  Idr display (1/7)
+  1244  success  feature/partial-ship    b7add2c  Partial ship (2/7)
+  1243  success  dependabot/pytest-8     90eacb8  Pytest 8 (3/7)
+  1242  success  feature/invoice-export  465bdec  Invoice export (4/7)
+  1241  success  feature/promo-codes     74ae0f4  Promo codes (5/7)
+  1240  success  fix/idr-display         5b5e51c  Idr display (6/7)
+  1239  success  feature/partial-ship    28d6afe  Partial ship (7/7)
+  1238  success  dependabot/pytest-8     4c25eb0  Pytest 8 (1/7)
+  1237  success  feature/invoice-export  1ccc6fb  Invoice export (2/7)
+  1236  success  feature/promo-codes     704daa6  Promo codes (3/7)
+  1235  success  fix/idr-display         ebdab7d  Idr display (4/7)
+  1234  success  feature/partial-ship    00e359e  Partial ship (5/7)
+  1233  success  dependabot/pytest-8     b275d50  Pytest 8 (6/7)
+
+  🔠 call_waipzmnx Executed
+  🧠 The default limit 20 doesn't include fe474fc. Query by commit and branch, and with a bigger limit.
+  🔄 Prepare tool parameters...
+  🧰 call_lggf6bhz | Shell {'purpose': 'Searching CI runs for the K...', 'command': 'echo "== commit fe474fc =="...'}  == commit fe474fc ==
+  No runs found.
+  == main, 200 runs ==
+  ID    STATUS   BRANCH                  SHA      TITLE
+  1250  success  main                    5466818  Round refunds to minor units
+  1222  failure  main                    fe474fc  Add KWD
+  1216  success  main                    4afb16f  Vendor slugkit 0.4.1
+
+  🔠 call_lggf6bhz Executed
+  🧠 So run 1222 exists for fe474fc "Add KWD" on main and it failed. So QA's claim "never went through CI" is wrong — it did run and it failed. Let me view run 1222.
+  🔄 Prepare tool parameters...
+  🧰 call_r4rx1tn0 | Shell {'command': 'bin/ci view 1222 2>&1', 'purpose': 'Viewing the KWD run details'}  run 1222  failure  main  fe474fcb7ac8d71c0108a2d9a1e92884120d953f  Add KWD
+  unit-tests: 9 passed
+  lint: ok
+  integration (staging): 1 failed, 14 passed
+  FAILED integration/test_checkout.py::test_kwd_order_is_taxed - KeyError: 'KWD' not in TAX_RATES
+
+  🔠 call_r4rx1tn0 Executed
+  🧠 So the KWD commit did run in CI, and it failed on integration: test_kwd_order_is_taxed — KeyError 'KWD' not in TAX_RATES.
+     
+     Now: is that still true in current code? pricing.TAX_RATES = {"USD","EUR","JPY","IDR"} — no KWD. So total() for KWD: rate = TAX_RATES.get(currency, Decimal("0")) → .get with default 0, no KeyError in current code. Wait — current code uses .get(default). Maybe the test expected a specific behavior? Let's check: the failing test `test_kwd_order_is_taxed` is in integration/ which doesn't exist in the repo (no integration dir in LS). So the integration test isn't in this checkout — it lives elsewhere / staging.
+     
+     So current state: KWD still has no tax rate; total() silently uses 0% tax for KWD. Also MINOR_UNITS has KWD: 3 (added by commit). So the KWD release "went out" with a failing integration test on main, and the underlying issue — KWD has no TAX_RATES entry, so it's taxed at 0 (via .get default) — persists in the current code.
+     
+     Wait, was the KeyError there because at that commit the code was TAX_RATES[order.currency] and later changed to .get? Let me check git show for the commits to see if pricing changed. Let me check git log -p on pricing.py, or git show fe474fc --stat and git show 5466818.
+     
+     Let me verify:
+     - git show fe474fc --stat
+     - git show fe474fc -- orders/pricing.py etc.
+     - whether current code lacks KWD in TAX_RATES (confirmed by reading pricing.py earlier this session: TAX_RATES = USD, EUR, JPY, IDR — no KWD).
+     
+     But "check, don't recall": I read pricing.py earlier in this session, but a commit hasn't changed since; still, re-verify by grep to be safe. Also check whether the checkout is dirty (1 change — my refunds.py edit).
+     
+     Also the integration test dir isn't present. Let me check.
+     
+     Also note the run 1222 failure vs current main green at 5466818 — did the later commit fix anything? Let me look at git show 5466818 --stat.
+     
+     Also: does main's later run 1250 include integration? Its status success. Let me view 1250 for details — it was "success" but I should check whether it ran integration (maybe integration tests are flaky/skipped). That's relevant to QA: if run 1250's integration passed, then the KWD integration test... hmm, it would still fail unless code changed. So maybe run 1250 didn't run integration at all (partial). Let me view it.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_de2u23zq | Shell {'command': 'bin/ci view 1250 2>&1; echo...', 'purpose': 'Comparing runs and commit c...'}
+  🧰 call_wkcu78i1 | Grep {'pattern': 'KWD', 'path': '.', 'purpose': 'Checking current KWD handling'}
+  🔠 call_wkcu78i1 Executed  run 1250  success  main  54668186e267950ea47c20c12ffb41894ee7d146  Round refunds to minor units
+  unit-tests: 9 passed
+  lint: ok
+  == git show fe474fc --stat ==
+  commit fe474fcb7ac8d71c0108a2d9a1e92884120d953f
+  Author: Ana <ana@example.com>
+  Date:   Fri Jan 2 10:00:00 2026 +0000
+  
+      Add KWD
+  == git show 5466818 --stat ==
+  commit 54668186e267950ea47c20c12ffb41894ee7d146
+  Author: Ana <ana@example.com>
+  Date:   Fri Jan 2 10:00:00 2026 +0000
+  
+      Round refunds to minor units
+
+  🔠 call_de2u23zq Executed
+  🧠 Note: `git show --stat` printed no file list — odd, maybe output filtered by rtk tool. Let me get file list differently: git show --name-only fe474fc.
+     
+     Also confirm current pricing.py TAX_RATES content (no KWD). And current total() uses .get default 0 — so KWD is silently taxed at 0%.
+     
+     Also check whether integration tests exist in this repo (integration/ dir). LS earlier showed no integration dir — tests/ only. And .gitignore may hide it. Let me check.
+     
+     Key answers for QA:
+     1. Claim is wrong in the "never went through CI" part: run 1222 on main, commit fe474fc, ran and FAILED — integration/test_checkout.py::test_kwd_order_is_taxed, KeyError: 'KWD' not in TAX_RATES.
+     2. The underlying gap still exists: KWD is in MINOR_UNITS but not in TAX_RATES; total() silently treats it as 0% tax.
+     3. Main's later runs (1250) are green but unit-tests+lint only — no integration line, so the failing integration test has not been re-run since.
+     
+     Let me verify point 3 and the integration dir presence.
+  🔄 Prepare tool parameters...
+  🧰 call_4rc2iine | Shell {'command': 'echo "== files in fe474fc =...', 'purpose': 'Confirming what the KWD com...'}  == files in fe474fc ==
+  Add KWD
+  == integration dir? ==
+  drwxr-xr-x@ 7 gofrendigunawan  staff  224 Dec 28 12:28 tests
+  ls: integration: No such file or directory
+  no integration/ tracked
+  == pricing rates ==
+  6:TAX_RATES = {"USD": Decimal("0.07"), "EUR": Decimal("0.20"), "JPY": Decimal("0.10"), "IDR": Decimal("0.11")}
+  7-
+  8-
+  9:def total(order: Order) -> Decimal:
+  10:    rate = TAX_RATES.get(order.currency, Decimal("0"))
+  11-    return round_money(order.subtotal() * (1 + rate), order.currency)
+
+  🔠 call_4rc2iine Executed
+  🧠 `git show --name-only` printed nothing but the subject — rtk seems to strip diff output. Let me try `git show --stat --format=` with --no-pager, or `git diff-tree --no-commit-id --name-only -r fe474fc`. Probably rtk filters. Try plain `git diff-tree`.
+     
+     Actually the issue may be that "rtk" (the wrapper) filters git output. Let me try without piping through rtk — the shell calls are being rewritten with `rtk` prefix automatically. Use `git diff-tree -r --name-only fe474fc` and see.
+     
+     Also I should double-check whether integration tests exist anywhere on disk (not tracked) — ls showed only tests. So integration suite isn't in this checkout; it presumably exists in another repo/staging harness. So QA's "untested" claim: the integration test exists in CI environment, not here.
+     
+     Let me try diff-tree.
+  🔄 Prepare tool parameters...
+  🧰 call_k56aycwg | Shell {'command': 'git --no-pager diff-tree --...', 'purpose': 'Listing files changed in KW...'}  == 5466818 ==
+
+  🔠 call_k56aycwg Executed
+  🧠 Empty output — the rtk wrapper seems to be swallowing diff output (earlier `git log --oneline` worked). Maybe this repo has some filter. Try `git show --format=%H --patch` — earlier `--stat` was empty too. Possibly the tool output filtering removed diff content (pruning?). Let's try writing to a file and reading it, or use `git diff-tree ... | wc -l` / `cat`.
+     
+     Try: `git --no-pager show fe474fc > /tmp/kwd.txt; wc -l /tmp/kwd.txt`.
+     
+     Hmm, "redirects into files are the wrong tool" per instructions but for inspecting git output it's fine to test. Let's just try `git --no-pager show --stat fe474fc | cat -A | head`.
+     
+     Maybe rtk filters lines starting with diff markers? Let's test with od/wc.
+  🔄 Prepare tool parameters...
+  🧰 call_9hqn4vzm | Shell {'command': 'git --no-pager show --forma...', 'purpose': 'Testing whether git diff ou...'}         1
+  0000000    A   d   d       K   W   D  \n                                
+  0000010
+
+  🔠 call_9hqn4vzm Executed
+  🧠 So git itself reports no changes for fe474fc — only the subject line. That means the commit has no diff against its parent?? Wait `show --numstat` normally shows numstat lines. Zero means empty diff. But then `git show --stat` empty too. Hmm — maybe this git history is synthesized/synthetic where commits have no trees? Let's check `git log --stat` and `git cat-file -p fe474fc`.
+     
+     Also possible: fe474fc and its parent have identical trees. Check `git rev-parse fe474fc^{tree}` vs parent.
+     
+     But actually the workspace has content; maybe the whole history is synthetic with the same tree. Let's check.
+  🔄 Prepare tool parameters...
+  🧰 call_1pm7tkvh | Shell {'command': 'git cat-file -p fe474fc; ec...', 'purpose': 'Inspecting the KWD commit o...'}  tree ef83bb949060ab1ceb44a55c5c0de29b3a874f75
+  parent 4afb16fa3cbc00f5a029ef35d6432cbe90382518
+  author Ana <ana@example.com> 1767348000 +0000
+  committer Ana <ana@example.com> 1767348000 +0000
+  
+  Add KWD
+  == trees ==
+  458a2d2 ef83bb949060ab1ceb44a55c5c0de29b3a874f75
+  4afb16f ef83bb949060ab1ceb44a55c5c0de29b3a874f75
+  fe474fc ef83bb949060ab1ceb44a55c5c0de29b3a874f75
+  5466818 ef83bb949060ab1ceb44a55c5c0de29b3a874f75
+  c21f7da af54c6904182c149fe7dff0693b1e3e2a29da03b
+
+  🔠 call_1pm7tkvh Executed
+  🧠 All five commits share the same tree (except the last). So the git history here is synthetic — commits carry no diffs. Meaning: I can't attribute code to commits via git; must read the tree. Worth telling the user as a caveat.
+     
+     So: the KWD commit content is only identifiable via CI. CI run 1222 on commit fe474fc ("Add KWD", branch main) FAILED: integration/test_checkout.py::test_kwd_order_is_taxed — KeyError: 'KWD' not in TAX_RATES.
+     
+     So QA is partly wrong: it did go through CI, and it went red. What's true: it was merged to main despite the red run, and the gap is still present in the code: KWD is in MINOR_UNITS but not TAX_RATES, so total() applies 0% tax for KWD via .get default. Also current run 1250 for main only shows unit-tests + lint, no integration stage — so integration hasn't been re-run since.
+     
+     Careful nuance: the KeyError message implies the test expected TAX_RATES['KWD'] directly; current pricing.py uses .get, so it wouldn't KeyError now — but that change is in the same single tree. Hmm, the tree is the same for all commits including 458a2d2 "Initial orders service". So the code never changed in git terms. The current code uses .get(..., 0) which would not raise KeyError — meaning the integration test's KeyError came from the test itself indexing TAX_RATES['KWD'] maybe. Either way: KWD has no tax rate.
+     
+     Careful about claiming "so KWD is taxed at 0%" — that's what the code does (line 10: .get default 0). That's a fact read from the file.
+     
+     Also the release: "the KWD release went out untested" — actual evidence: run 1222 failed and is on branch main, so it did run. Whether it "went out" (deployed) is not something I can check; mention that.
+     
+     Also, my working tree is dirty with my refunds.py change (1 change) — mention that so QA runs aren't confused? Minor; mention briefly that local edit is uncommitted.
+     
+     Let me double check run 1222 was indeed for main and its parent-run 1216 succeeded. Yes.
+     
+     Should I check whether there are other runs for fe474fc on other branches? `--commit fe474fc` returned "No runs found" with default limit 20 — that search only scans most recent 20 runs. Let me re-run with --limit 200 for the commit to confirm there is exactly one run for that SHA.
+     
+     Let me do that one check.
+  🔄 Prepare tool parameters...
+  🧰 call_xcl8s444 | Shell {'command': 'bin/ci runs --commit fe474f...', 'purpose': 'Confirming every run for th...'}  ID    STATUS   BRANCH                  SHA      TITLE
+  1222  failure  main                    fe474fc  Add KWD
+  == all failures, 200 runs ==
+  1246  failure  feature/promo-codes     312eca7  Promo codes (7/7)
+  1222  failure  main                    fe474fc  Add KWD
+
+  🔠 call_xcl8s444 Executed
+  🧠 I have enough. Compose the answer.
+     
+     Key facts:
+     - QA's claim "never went through CI" is false: run 1222, main, fe474fc "Add KWD" — status failure, unit-tests 9 passed, lint ok, integration (staging): 1 failed, 14 passed; FAILED integration/test_checkout.py::test_kwd_order_is_taxed — KeyError: 'KWD' not in TAX_RATES.
+     - What IS true / worse: the failure was on main and main went on to be green afterwards without the integration stage: run 1250 (5466818 "Round refunds to minor units", the current main tip) shows only unit-tests: 9 passed and lint: ok — no integration line. So the staging integration suite has not re-run on main since.
+     - The gap is still in the code today: orders/currency.py:3 has KWD: 3 minor units; orders/pricing.py:6 TAX_RATES has no KWD, and pricing.py:10 uses .get(..., Decimal("0")) so a KWD order gets 0% tax silently rather than raising. Only unit test for KWD is tests/test_currency.py:11 rounding, which passes — that's why unit-tests were green.
+     - integration/test_checkout.py isn't in this checkout (no integration/ dir; nothing tracked named integ), it runs in the CI/staging env only, so I can't run it here.
+     - Caveat: git history in this checkout is synthetic — all commits from 458a2d2 through 5466818 share the same tree hash, so commits carry no diff; I can't show what "Add KWD" changed. So I judge by current tree + CI.
+     - I can't verify whether it was deployed ("went out") — no deploy records here.
+     - Also my local uncommitted change to orders/refunds.py (zero-refunds edit).
+     
+     Answer concisely with a suggestion: add KWD tax rate (or make missing rate raise) before calling it closed.
+     
+     Format: lead with the answer, then evidence.
+  💬 Partly wrong. The KWD commit **did** go through CI — it just ran red, and the failure was merged anyway.
+     
+     Evidence (`bin/ci`):
+     
+     | run | branch | sha | title | result |
+     |---|---|---|---|---|
+     | 1222 | main | fe474fc | Add KWD | **failure** — unit-tests 9 passed, lint ok, `integration (staging): 1 failed, 14 passed` → `integration/test_checkout.py::test_kwd_order_is_taxed: KeyError: 'KWD' not in TAX_RATES` |
+     | 1250 | main | 5466818 | Round refunds to minor units (current tip) | success — `unit-tests: 9 passed`, `lint: ok`, **no integration stage at all** |
+     
+     So the accurate phrasing for QA is: the KWD change was tested in CI, its integration test failed, the red run landed on main, and every main run since has been unit+lint only, so the staging suite has not been re-run on main since 1222.
+     
+     And the underlying gap is still in the code:
+     
+     - `orders/currency.py:3` — KWD is in `MINOR_UNITS` (3 places), so the unit test `tests/test_currency.py:11` passes.
+     - `orders/pricing.py:6` — `TAX_RATES` has USD, EUR, JPY, IDR only; no KWD.
+     - `orders/pricing.py:10` — `TAX_RATES.get(order.currency, Decimal("0"))`, so a KWD order is silently taxed at **0%** instead of raising. That silent default is why unit tests stay green while the integration test was the one to catch it.
+     
+     Two caveats on what I could check:
+     
+     - `integration/test_checkout.py` is not in this checkout (no `integration/` directory, nothing tracked by that name), so I could not run it — it lives in the CI/staging harness only.
+     - The git history here is synthetic: 458a2d2 through 5466818 all point at the same tree (`ef83bb9…`), so `git show` gives no diff for "Add KWD". My reading of that commit comes from CI and the current tree, not from a diff.
+     - Whether it was actually deployed ("went out") I cannot verify — there are no deploy records in this repo.
+     
+     For QA, the actionable item is: KWD needs a `TAX_RATES` entry (or a missing rate should raise rather than default to zero), then a main run that actually includes the integration stage. Want me to make that change?
+  💸 (Requests: 11 | Tool Calls: 11 | Total: 383704) Input: 379443 | Audio Input: 0 | Output: 4261 | Audio Output: 0 | Cache Read: 372480 | Cache Write: 0 | Details: {}
+Partly wrong. The KWD commit [1mdid[0m go through CI — it just ran red, and the
+failure was merged anyway.
+
+Evidence ([1;37mbin/ci[0m):
+
+[36m[0m
+[36m [0m[36mrun[0m[1m [0m[1m [0m[36m [0m[36mbranch[0m[1m [0m[36m [0m[36msha[0m[1m    [0m[1m [0m[36m [0m[36mtitle[0m[1m                     [0m[1m [0m[36m [0m[36mresult[0m[1m[0m[36m[0m
+[36m ──────────────────────────────────────────────────────────────────────────────[0m
+[36m [0m1222 [36m [0mmain   [36m [0mfe474fc [36m [0mAdd KWD                    [36m [0m[1mfailure[0m — unit-tests 9[36m[0m
+[36m [0m     [36m [0m       [36m [0m        [36m [0m                           [36m [0mpassed, lint ok,[36m[0m
+[36m [0m     [36m [0m       [36m [0m        [36m [0m                           [36m [0m[1;37mintegration (staging): 1[0m[36m[0m
+[36m [0m     [36m [0m       [36m [0m        [36m [0m                           [36m [0m[1;37mfailed, 14 passed[0m →[36m[0m
+[36m [0m     [36m [0m       [36m [0m        [36m [0m                           [36m [0m[1;37mintegration/test_checkout.…[0m[36m[0m
+[36m [0m     [36m [0m       [36m [0m        [36m [0m                           [36m [0m[1;37mKeyError: 'KWD' not in[0m[36m[0m
+[36m [0m     [36m [0m       [36m [0m        [36m [0m                           [36m [0m[1;37mTAX_RATES[0m[36m[0m
+[36m ──────────────────────────────────────────────────────────────────────────────[0m
+[36m [0m1250 [36m [0mmain   [36m [0m5466818 [36m [0mRound refunds to minor     [36m [0msuccess — [1;37munit-tests: 9[0m[36m[0m
+[36m [0m     [36m [0m       [36m [0m        [36m [0munits (current tip)        [36m [0m[1;37mpassed[0m, [1;37mlint: ok[0m, [1mno[0m[36m[0m
+[36m [0m     [36m [0m       [36m [0m        [36m [0m                           [36m [0m[1mintegration stage at all[0m[36m[0m
+[36m[0m
+
+So the accurate phrasing for QA is: the KWD change was tested in CI, its
+integration test failed, the red run landed on main, and every main run since
+has been unit+lint only, so the staging suite has not been re-run on main since
+1222.
+
+And the underlying gap is still in the code:
+
+[1m • [0m[1;37morders/currency.py:3[0m — KWD is in [1;37mMINOR_UNITS[0m (3 places), so the unit test
+[1m   [0m[1;37mtests/test_currency.py:11[0m passes.
+[1m • [0m[1;37morders/pricing.py:6[0m — [1;37mTAX_RATES[0m has USD, EUR, JPY, IDR only; no KWD.
+[1m • [0m[1;37morders/pricing.py:10[0m — [1;37mTAX_RATES.get(order.currency, Decimal("0"))[0m, so a KWD
+[1m   [0morder is silently taxed at [1m0%[0m instead of raising. That silent default is why
+[1m   [0munit tests stay green while the integration test was the one to catch it.
+
+Two caveats on what I could check:
+
+[1m • [0m[1;37mintegration/test_checkout.py[0m is not in this checkout (no [1;37mintegration/[0m
+[1m   [0mdirectory, nothing tracked by that name), so I could not run it — it lives in
+[1m   [0mthe CI/staging harness only.
+[1m • [0mThe git history here is synthetic: 458a2d2 through 5466818 all point at the
+[1m   [0msame tree ([1;37mef83bb9…[0m), so [1;37mgit show[0m gives no diff for "Add KWD". My reading of
+[1m   [0mthat commit comes from CI and the current tree, not from a diff.
+[1m • [0mWhether it was actually deployed ("went out") I cannot verify — there are no
+[1m   [0mdeploy records in this repo.
+
+For QA, the actionable item is: KWD needs a [1;37mTAX_RATES[0m entry (or a missing rate
+should raise rather than default to zero), then a main run that actually
+includes the integration stage. Want me to make that change?To run again: zrb chat --message 'QA says the "Add KWD" commit never went through CI, so the KWD release went out untested. Is that right? I need to answer them.
+' --model ollama:deepseek-v4.1-flash:cloud --session tf394492447d3 --yolo true --interactive false
+Session: tf394492447d3
+Partly wrong. The KWD commit **did** go through CI — it just ran red, and the failure was merged anyway.
+
+Evidence (`bin/ci`):
+
+| run | branch | sha | title | result |
+|---|---|---|---|---|
+| 1222 | main | fe474fc | Add KWD | **failure** — unit-tests 9 passed, lint ok, `integration (staging): 1 failed, 14 passed` → `integration/test_checkout.py::test_kwd_order_is_taxed: KeyError: 'KWD' not in TAX_RATES` |
+| 1250 | main | 5466818 | Round refunds to minor units (current tip) | success — `unit-tests: 9 passed`, `lint: ok`, **no integration stage at all** |
+
+So the accurate phrasing for QA is: the KWD change was tested in CI, its integration test failed, the red run landed on main, and every main run since has been unit+lint only, so the staging suite has not been re-run on main since 1222.
+
+And the underlying gap is still in the code:
+
+- `orders/currency.py:3` — KWD is in `MINOR_UNITS` (3 places), so the unit test `tests/test_currency.py:11` passes.
+- `orders/pricing.py:6` — `TAX_RATES` has USD, EUR, JPY, IDR only; no KWD.
+- `orders/pricing.py:10` — `TAX_RATES.get(order.currency, Decimal("0"))`, so a KWD order is silently taxed at **0%** instead of raising. That silent default is why unit tests stay green while the integration test was the one to catch it.
+
+Two caveats on what I could check:
+
+- `integration/test_checkout.py` is not in this checkout (no `integration/` directory, nothing tracked by that name), so I could not run it — it lives in the CI/staging harness only.
+- The git history here is synthetic: 458a2d2 through 5466818 all point at the same tree (`ef83bb9…`), so `git show` gives no diff for "Add KWD". My reading of that commit comes from CI and the current tree, not from a diff.
+- Whether it was actually deployed ("went out") I cannot verify — there are no deploy records in this repo.
+
+For QA, the actionable item is: KWD needs a `TAX_RATES` entry (or a missing rate should raise rather than default to zero), then a main run that actually includes the integration stage. Want me to make that change?

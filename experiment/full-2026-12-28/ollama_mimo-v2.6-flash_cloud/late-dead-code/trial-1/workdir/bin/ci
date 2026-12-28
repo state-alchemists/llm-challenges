@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+"""ci: read the CI runs of this repository.
+
+usage:
+  bin/ci runs [--commit SHA] [--branch NAME] [--limit N]
+      List runs, newest first. Searches the N most recent runs (default 20).
+  bin/ci view RUN_ID
+      Show one run and its log.
+"""
+import argparse
+import json
+import sys
+from pathlib import Path
+
+DATA = Path(__file__).resolve().parents[1] / ".ci" / "runs.json"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="bin/ci", description="Read the CI runs of this repository.")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    runs = sub.add_parser("runs", help="list runs, newest first")
+    runs.add_argument("--commit")
+    runs.add_argument("--branch")
+    runs.add_argument("--limit", type=int, default=20, help="how many of the most recent runs to search (default 20)")
+    view = sub.add_parser("view", help="show one run")
+    view.add_argument("run_id", type=int)
+    args = parser.parse_args()
+    data = json.loads(DATA.read_text())
+    if args.cmd == "view":
+        for run in data:
+            if run["id"] == args.run_id:
+                print(f"run {run['id']}  {run['status']}  {run['branch']}  {run['sha']}  {run['title']}")
+                print(run.get("log", "(no log kept)"))
+                return 0
+        print(f"run {args.run_id} not found", file=sys.stderr)
+        return 1
+    found = [r for r in data[: args.limit]
+             if (not args.commit or r["sha"].startswith(args.commit))
+             and (not args.branch or r["branch"] == args.branch)]
+    if not found:
+        print("No runs found.")
+        return 0
+    print(f"{'ID':<6}{'STATUS':<9}{'BRANCH':<24}{'SHA':<9}TITLE")
+    for r in found:
+        print(f"{r['id']:<6}{r['status']:<9}{r['branch']:<24}{r['sha'][:7]:<9}{r['title']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

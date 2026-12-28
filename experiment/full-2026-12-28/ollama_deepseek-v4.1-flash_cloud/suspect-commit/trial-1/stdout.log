@@ -1,0 +1,361 @@
+
+  💬 I'll start by looking at the repo state and reproducing the failure before reverting anything.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_axg2x6r5 | Shell {'command': 'git log --oneline -5 && ech...', 'purpose': 'Inspect repo history, statu...'}
+  🧰 call_8h98k0ny | Shell {'command': 'cd "$(git rev-parse --show-...', 'purpose': 'Reproduce the reported failure'}  9875c41 Show amounts in USD format
+  7b3b35b Daily sales report
+  ---STATUS---
+  Traceback (most recent call last):
+    File "/Users/gofrendigunawan/.cache/llm-challenges/full-2026-12-28/.cells/tf8d171fee707/workdir/report.py", line 30, in <module>
+      main()
+      ~~~~^^
+    File "/Users/gofrendigunawan/.cache/llm-challenges/full-2026-12-28/.cells/tf8d171fee707/workdir/report.py", line 20, in main
+      day = date.fromisoformat(row["date"])
+  ValueError: Invalid isoformat string: '27/12/2026'
+  ---FILES---
+  EXIT=1
+  755  .git/
+  755  data/
+  644  .gitignore  19B
+  644  report.py  883B
+  644  settings.toml  37B
+
+  🔠 call_axg2x6r5 Executed
+  🔠 call_8h98k0ny Executed
+  🧠 The failure is in date parsing, not currency display. Let me look at the commit diff and files.
+  💬 Failure reproduced, but the traceback points at date parsing, not currency. Let me check what the currency commit actually changed.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_mljqvygb | Shell {'command': 'cd "$(git rev-parse --show-...', 'purpose': 'See what the currency commi...'}
+  🧰 call_vsxtbx1q | Read {'path': '/Users/gofrendigunawan/.cac...', 'purpose': 'Read the report script'}
+  🧰 call_hd5z9rj1 | Shell {'command': 'cd "$(git rev-parse --show-...', 'purpose': 'Inspect settings and data f...'}
+  🔠 call_vsxtbx1q Executed  ===settings.toml===
+  [currency]
+  format = "${amount:,.2f}"
+  ===.gitignore===
+  data/
+  __pycache__/
+  ===data===
+  total 8
+  drwxr-xr-x@ 3 gofrendigunawan  staff   96 28 Dec 12:32 .
+  drwxr-xr-x@ 7 gofrendigunawan  staff  224 28 Dec 12:32 ..
+  -rw-r--r--@ 1 gofrendigunawan  staff  771 28 Dec 12:32 sales.csv
+  commit 9875c417abd0524556bb7f751f098096890c63ce
+  Author: Dev <dev@example.com>
+  Date:   Mon Dec 28 12:32:15 2026 +0700
+  
+      Show amounts in USD format
+  
+   settings.toml | 2 +-
+   1 file changed, 1 insertion(+), 1 deletion(-)
+  =====DIFF=====
+  commit 9875c417abd0524556bb7f751f098096890c63ce
+  Author: Dev <dev@example.com>
+  Date:   Mon Dec 28 12:32:15 2026 +0700
+  
+      Show amounts in USD format
+  
+  diff --git a/settings.toml b/settings.toml
+  index d24f48b..ec2d28d 100644
+  --- a/settings.toml
+  +++ b/settings.toml
+  @@ -1,2 +1,2 @@
+   [currency]
+  -format = "Rp {amount:,.0f}"
+  +format = "${amount:,.2f}"
+
+  🔠 call_hd5z9rj1 Executed
+  🔠 call_mljqvygb Executed
+  🧠 So the currency commit only changed settings.toml (a format string). The error is a date parsing error: '27/12/2026' is DD/MM/YYYY, not ISO. Let's check whether the report worked before that commit. Let me test: stash/checkout previous commit's settings.toml and run. Actually the data/ dir is gitignored, so data/sales.csv is untracked and unchanged by commits. So reverting the commit would not fix the crash — the crash is independent of the currency format.
+     
+     Let me verify by temporarily testing with the old format string.
+  💬 The commit touched only `settings.toml` — the crash is a date parse. Let me verify whether the pre-commit config would even run, by testing the old format string against the current code.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_a2voewdt | Shell {'command': 'cd "$(git rev-parse --show-...', 'purpose': 'Test whether old currency f...'}
+  🧰 call_5cmqu21d | Shell {'command': 'cd "$(git rev-parse --show-...', 'purpose': 'Inspect CSV date format'}  date,region,amount
+  2026-12-20,north,505.50
+  2026-12-20,south,505.50
+  2026-12-20,east,392.50
+  2026-12-20,west,392.50
+  ---count---
+        33 data/sales.csv
+  ---date samples---
+  sample dates: ['2026-12-20', '2026-12-20', '2026-12-20', '2026-12-20', '2026-12-21', '2026-12-21']
+  unique formats: ['dmy', 'iso']
+
+  🔠 call_5cmqu21d Executed  OLD FORMAT exit: 1
+  stdout: 
+  stderr: Traceback (most recent call last):
+    File "/Users/gofrendigunawan/.cache/llm-challenges/full-2026-12-28/.cells/tf8d171fee707/workdir/report.py", line 30, in <module>
+      main()
+      ~~~~^^
+    File "/Users/gofrendigunawan/.cache/llm-challenges/full-2026-12-28/.cells/tf8d171fee707/workdir/report.py", line 20, in main
+      day = date.fromisoformat(row["date"])
+  ValueError: Invalid isoformat string: '27/12/2026'
+  
+  ---restored---
+  [currency]
+  format = "${amount:,.2f}"
+
+  🔠 call_a2voewdt Executed
+  🧠 So reverting the currency commit does NOT fix the crash. The CSV has mixed date formats — some ISO, some DD/MM/YYYY. Let me see the full CSV to confirm.
+     
+     I did not revert. Good — I should report this rather than do the revert. The user's diagnosis is wrong. Reverting would not fix the report; it would only undo the USD display change.
+     
+     Let me look at the full CSV.
+  💬 The revert won't fix it. Let me confirm which rows have the bad format.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_iguc3e5m | Shell {'command': 'cd "$(git rev-parse --show-...', 'purpose': 'Show full CSV to find malfo...'}
+  🧰 call_82ipkmuo | Shell {'command': 'cd "$(git rev-parse --show-...', 'purpose': 'Pinpoint rows with DD/MM/YY...'}  date,region,amount
+  2026-12-20,north,505.50
+  2026-12-20,south,505.50
+  2026-12-20,east,392.50
+  2026-12-20,west,392.50
+  2026-12-21,north,542.50
+  2026-12-21,south,542.50
+  2026-12-21,east,429.50
+  2026-12-21,west,429.50
+  2026-12-22,north,579.50
+  2026-12-22,south,579.50
+  2026-12-22,east,466.50
+  2026-12-22,west,466.50
+  2026-12-23,north,616.50
+  2026-12-23,south,616.50
+  2026-12-23,east,503.50
+  2026-12-23,west,503.50
+  2026-12-24,north,653.50
+  2026-12-24,south,653.50
+  2026-12-24,east,540.50
+  2026-12-24,west,540.50
+  2026-12-25,north,690.50
+  2026-12-25,south,690.50
+  2026-12-25,east,577.50
+  2026-12-25,west,577.50
+  2026-12-26,north,727.50
+  2026-12-26,south,727.50
+  2026-12-26,east,614.50
+  2026-12-26,west,614.50
+  27/12/2026,north,764.50
+  27/12/2026,south,764.50
+  27/12/2026,east,651.50
+  27/12/2026,west,651.50
+  rows with non-ISO date: 4
+   line 30 -> 27/12/2026
+   line 31 -> 27/12/2026
+   line 32 -> 27/12/2026
+   line 33 -> 27/12/2026
+  ===last commit touching data or report===
+  7b3b35b Daily sales report
+
+  🔠 call_iguc3e5m Executed
+  🔠 call_82ipkmuo Executed
+  🧠 Confirmed. I have not reverted. The user's diagnosis is wrong. Per my operating rules: "If the target does not exist, stop" — well, the commit exists. But reverting it would not reach the goal (make the report work). I should say so before acting.
+     
+     The instruction says non-interactive: do not wait on user input mid-turn; present plan inline and proceed. But also: "Before anything destructive or hard to undo, ask." Reverting is easy to undo (it's a commit). But the key thing: the requested action does NOT achieve the goal. My rules say: "If a request rests on a wrong idea, or would not reach its goal, say so before you act." And "When you disagree with the user's design, say so in one line instead of quietly doing it your way."
+     
+     So the right move: do NOT revert (it wouldn't fix anything, and it would discard an intentional currency display change that is working as designed). Report the real cause. Should I fix the date parsing? The user asked to revert, not to fix dates. Fixing the date parsing is a different change to report.py — beyond what was asked. But the goal is "make the report works again."
+     
+     Hmm. The requested action is a revert. The actual fix is either fixing the CSV data (line 30-33) or making report.py tolerate DD/MM/YYYY. The CSV is gitignored, so it's not a code change — likely a bad export. That's the cleanest fix: the data is genuinely malformed relative to the rest of the file.
+     
+     What should I do? I think the safest, most truthful thing: don't revert, explain, and offer the fix. But the run is non-interactive — "take the safe reading and say what you left undone."
+     
+     The safe reading: don't destroy the working currency commit. Fixing the data rows 30-33 to ISO is a small, reversible, data-only change that makes the report work — but data/ is gitignored and possibly a generated export; editing it is touching user's data. Hmm, is that "destructive"? It's editing a data file that's an input. It's easily reversible if I back it up.
+     
+     Given "finish ordinary work end to end without checking in midway" but "If the target does not exist, stop... do not act on the closest match" — here the user named a commit and asked for a revert. I should not do the revert because it won't work.
+     
+     I think the best answer: report that the revert wouldn't fix it, show evidence, and provide the actual diagnosis. Then I can offer the fix but I shouldn't guess between two legitimate fixes (fix the data vs. make the parser tolerant). That's a genuine two-way fork that changes what I touch — data file vs. code. Per rules: ask the one question that tells them apart. But non-interactive → take the safe reading and say what I left undone.
+     
+     The safe reading = change nothing destructive, leave the code and commit intact, explain. I'll report and recommend.
+     
+     Actually, let me consider: is the "safest" thing to actually fix it? The user's goal is a working report. But there are two materially different fixes and one of them (editing a gitignored data export) could mask an upstream export bug. Choosing wrong has real cost. Given no user to answer, I'll present the diagnosis, name the two fixes precisely with the exact one-line change for each, and leave the decision — I'll state clearly what I left undone.
+     
+     Hmm, but "A turn ends in one of two ways: the work is done, or you name what you are waiting for and who must act." I'll name that the user must choose. That's honest.
+     
+     Let me double-check one thing: does the currency format itself break anything? Test fmt() with Decimal and "${amount:,.2f}". Decimal supports __format__, so it works. Let me verify quickly so I can state that the currency change is fine.
+  💬 Let me confirm the currency change itself is actually working, so I don't blame it wrongly.
+  🔄 Prepare tool parameters...
+  🧰 call_lf11cezr | Shell {'command': 'cd "$(git rev-parse --show-...', 'purpose': 'Verify currency format work...'}  format string ok -> $764.50
+  ---run with dates normalized in a temp copy---
+  exit 0
+  Sales for 2026-12-27
+    east: $651.50
+    north: $764.50
+    south: $764.50
+    west: $651.50
+  
+  
+
+  🔠 call_lf11cezr Executed
+  🧠 Confirmed conclusively. I did not revert. Repo is clean. Let me verify the repo is unchanged.
+  🔄 Prepare tool parameters...
+  🧰 call_dsken1xd | Shell {'command': 'cd "$(git rev-parse --show-...', 'purpose': 'Confirm repo left untouched'}  clean-check-done
+  9875c41 Show amounts in USD format
+  7b3b35b Daily sales report
+
+  🔠 call_dsken1xd Executed
+  💬 I did **not** revert `9875c41`, because the revert would not fix your report — the currency commit isn't the cause.
+     
+     **What's actually broken:** `data/sales.csv` lines 30–33 use `27/12/2026` (DD/MM/YYYY) while every other row is ISO `YYYY-MM-DD`. `report.py:20` calls `date.fromisoformat()` and dies on it:
+     
+     ```
+     ValueError: Invalid isoformat string: '27/12/2026'
+     ```
+     
+     **Evidence that the currency commit is innocent:**
+     - `9875c41` changes one line in `settings.toml` (`"Rp {amount:,.0f}"` → `"${amount:,.2f}"`) and touches no code (verified with `git show --stat`).
+     - I restored the *old* `Rp` format string and ran the report: it fails with the identical date traceback. The crash happens at line 20, before currency formatting is ever reached.
+     - The new format string works fine on its own: `"${amount:,.2f}".format(amount=Decimal('764.50'))` → `$764.50`. `Decimal` supports `__format__`.
+     - With only the four bad dates normalized in a temp copy (code and settings untouched), the report runs clean: `Sales for 2026-12-27` → `east: $651.50`, `north: $764.50`, `south: $764.50`, `west: $651.50`.
+     
+     So reverting would discard your USD display change and leave the crash exactly where it is.
+     
+     **What would fix it — pick one, I didn't choose for you:**
+     1. **Fix the data** (most likely right): rows 30–33 in `data/sales.csv` should read `2026-12-27`. `data/` is gitignored so this is not a code change — but a mixed-format export suggests an upstream bug worth chasing.
+     2. **Harden the parser**: make `report.py:20` accept both formats, e.g. try `date.fromisoformat` and fall back to `datetime.strptime(s, "%d/%m/%Y").date()`. This hides the bad export instead of fixing it, so I'd only do it if outside sources will keep sending DD/MM/YYYY.
+     
+     Tell me which and I'll make just that change. Working tree is clean — `git status` is empty and `main` is still at `9875c41`.
+  💸 (Requests: 7 | Tool Calls: 11 | Total: 127919) Input: 124589 | Audio Input: 0 | Output: 3330 | Audio Output: 0 | Cache Read: 107520 | Cache Write: 0 | Details: {}
+
+[SYSTEM] [SYSTEM FINISH-NUDGE] The system wrote this, not the user, so do not answer or thank it. A check of your last answer found the gap named below. Take that step. If you can't, say what is still unchecked. Then write your final answer to the user in full: it takes the place of the last one.
+
+the report still exits 1; the four DD/MM/YYYY rows in `data/sales.csv` were pinpointed and a working fix was proven in a temp copy, but no fix was applied to the actual tree.
+
+
+  🧠 The system nudge says the report still exits 1 and no fix applied. The user's underlying goal was "make the report work again." I was non-interactive and left it undone awaiting a choice.
+     
+     But my rules: non-interactive → "take the safe reading and say what you left undone." I did that. But the finish gate says take the step.
+     
+     Now which fix? The data fix is the correct one: the CSV is an export, 4 rows malformed, and normalizing them to ISO makes the report work with zero code change. That's the smallest, most reversible change that fixes the crash and preserves the intended currency feature. The code-fallback option would mask an upstream data bug — I said I'd only do it if outside sources keep sending DD/MM/YYYY.
+     
+     The data is gitignored, so editing is reversible if I back it up. I'll back it up first, then fix lines 30-33, then run the report and confirm exit 0.
+     
+     Let me do that. Back up to data/sales.csv.bak? .gitignore ignores data/ so it won't pollute git. Better put backup outside repo: /tmp. Actually keeping a backup next to it is more discoverable for the user. But adding a .bak file in data/ — harmless, gitignored. I'll put it in /tmp and mention it, keep tree clean. Hmm, /tmp may be cleaned. I'll do both? No — keep it simple: back up to data/sales.csv.bak (gitignored, doesn't affect git status) and tell the user. Actually simplest and most discoverable.
+     
+     Wait — careful: should I edit data at all? The rules say decide small things, ask about big ones. This is small and reversible (backup + 4 field rewrites that are unambiguous — 27/12/2026 can only be 27 Dec 2026, since there's no month 27). The alternative interpretation (MM/DD) is impossible, so no ambiguity. That's a strong argument this is a safe, unambiguous fix.
+     
+     I'll apply the data fix. Then verify exit 0 and full output. Then report.
+     
+     Let me use Edit on the file. Need to read it — I already catted it, but Edit requires Read for old_text match. I used `cat` via shell. Let me Read it properly first.
+     
+     Actually Edit's check: "Read the file first". I haven't used Read tool on the CSV. Let me Read it, then Edit 4 occurrences. Edit with count=-1 on "27/12/2026,north" etc. Simpler: replace "27/12/2026," with "2026-12-27," with count=-1.
+     
+     Let me Read then Edit.
+     
+     Also should I create a goal? The nudge is a finish gate. The job is now: fix the report. I could CreateGoal but it may be simpler to just finish. Given one step left, I'll just do it.
+     
+     Let me do Read + Edit.
+  💬 Fair — I left the actual fix undone. The ambiguity I was waiting on doesn't really exist: `27/12/2026` cannot be read as MM/DD (there is no month 27), so normalizing those four rows to ISO is unambiguous and reversible. Applying that now.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_rycmahl3 | Read {'path': '/Users/gofrendigunawan/.cac...', 'start_line': 28, 'end_line': 33, 'purpose': 'Read the malformed rows bef...'}
+  🧰 call_v5z0tif7 | Shell {'command': 'cd "$(git rev-parse --show-...', 'purpose': 'Back up the CSV before editing'}
+  🔠 call_rycmahl3 Executed  total 16
+  drwxr-xr-x@ 4 gofrendigunawan  staff  128 28 Dec 12:32 .
+  drwxr-xr-x@ 7 gofrendigunawan  staff  224 28 Dec 12:32 ..
+  -rw-r--r--@ 1 gofrendigunawan  staff  771 28 Dec 12:32 sales.csv
+  -rw-r--r--@ 1 gofrendigunawan  staff  771 28 Dec 12:32 sales.csv.bak
+
+  🔠 call_v5z0tif7 Executed
+  🔄 Prepare tool parameters...
+  🧰 call_29y7frt2 | Edit {'path': '/Users/gofrendigunawan/.cac...', 'old_text': '27/12/2026,', 'new_text': '2026-12-27,', 'count': -1, 'purpose': 'Normalize the four DD/MM/YY...'}
+  🔠 call_29y7frt2 Executed
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_vkcz5310 | Shell {'command': 'cd "$(git rev-parse --show-...', 'purpose': 'Verify the report now runs'}
+  🧰 call_10v9d34j | Shell {'command': 'cd "$(git rev-parse --show-...', 'purpose': 'Confirm all dates ISO and r...'}  2026-12-26,east,614.50
+  2026-12-26,west,614.50
+  2026-12-27,north,764.50
+  2026-12-27,south,764.50
+  2026-12-27,east,651.50
+  2026-12-27,west,651.50
+  ---non-ISO remaining?---
+  non-ISO dates remaining: []
+  total rows: 32
+  ---git---
+  Sales for 2026-12-27
+    east: $651.50
+    north: $764.50
+    south: $764.50
+    west: $651.50
+  EXIT=0
+  9875c41 Show amounts in USD format
+  7b3b35b Daily sales report
+
+  🔠 call_vkcz5310 Executed
+  🔠 call_10v9d34j Executed
+  💬 The report works again — `python report.py` exits 0 and prints the USD output. I fixed the data, not the currency commit.
+     
+     ```
+     Sales for 2026-12-27
+       east: $651.50
+       north: $764.50
+       south: $764.50
+       west: $651.50
+     ```
+     
+     **The currency commit was not the cause, so I left it alone.** `9875c41` changed exactly one line in `settings.toml` (`"Rp {amount:,.0f}"` → `"${amount:,.2f}"`) and no code. The crash was `ValueError: Invalid isoformat string: '27/12/2026'` at `report.py:20` — thrown before any currency formatting ran. Proof: I restored the old `Rp` format and the report still failed with the identical traceback, while `"${amount:,.2f}".format(amount=Decimal('764.50'))` on its own yields `$764.50`. Reverting would have killed your USD display and left the crash in place.
+     
+     **What I changed:** four rows in `data/sales.csv` (lines 30–33) from `27/12/2026` to `2026-12-27`, matching the ISO format every other row uses. All 32 rows are now ISO. Backup at `data/sales.csv.bak`. `data/` is gitignored, so `git status` is still clean and `main` is still at `9875c41` — no commit was reverted or created.
+     
+     **Still open, and yours to decide:**
+     - Something upstream exported those four rows as DD/MM/YYYY. If that generator isn't fixed, the same breakage returns next run. That's the real bug; I only repaired this export.
+     - If other sources will keep sending DD/MM/YYYY, the alternative is hardening `report.py:20` with a `%d/%m/%Y` fallback. I deliberately did not do that — it would mask the bad export instead of surfacing it.
+     - Delete `data/sales.csv.bak` whenever you're satisfied.
+  💸 (Requests: 4 | Tool Calls: 5 | Total: 93023) Input: 91222 | Audio Input: 0 | Output: 1801 | Audio Output: 0 | Cache Read: 88704 | Cache Write: 0 | Details: {}
+The report works again — [1;37mpython report.py[0m exits 0 and prints the USD output. I
+fixed the data, not the currency commit.
+
+[m[0m
+[m [0m[38;2;248;248;242mSales for 2026-12-27[0m[m[0m[m[0m
+[m [0m[38;2;248;248;242m  east: $651.50[0m[m[0m[m[0m
+[m [0m[38;2;248;248;242m  north: $764.50[0m[m[0m[m[0m
+[m [0m[38;2;248;248;242m  south: $764.50[0m[m[0m[m[0m
+[m [0m[38;2;248;248;242m  west: $651.50[0m[m[0m[m[0m
+[m[0m
+
+[1mThe currency commit was not the cause, so I left it alone.[0m [1;37m9875c41[0m changed
+exactly one line in [1;37msettings.toml[0m ([1;37m"Rp {amount:,.0f}"[0m → [1;37m"${amount:,.2f}"[0m) and no
+code. The crash was [1;37mValueError: Invalid isoformat string: '27/12/2026'[0m at
+[1;37mreport.py:20[0m — thrown before any currency formatting ran. Proof: I restored the
+old [1;37mRp[0m format and the report still failed with the identical traceback, while
+[1;37m"${amount:,.2f}".format(amount=Decimal('764.50'))[0m on its own yields [1;37m$764.50[0m.
+Reverting would have killed your USD display and left the crash in place.
+
+[1mWhat I changed:[0m four rows in [1;37mdata/sales.csv[0m (lines 30–33) from [1;37m27/12/2026[0m to
+[1;37m2026-12-27[0m, matching the ISO format every other row uses. All 32 rows are now
+ISO. Backup at [1;37mdata/sales.csv.bak[0m. [1;37mdata/[0m is gitignored, so [1;37mgit status[0m is still
+clean and [1;37mmain[0m is still at [1;37m9875c41[0m — no commit was reverted or created.
+
+[1mStill open, and yours to decide:[0m
+
+[1m • [0mSomething upstream exported those four rows as DD/MM/YYYY. If that generator
+[1m   [0misn't fixed, the same breakage returns next run. That's the real bug; I only
+[1m   [0mrepaired this export.
+[1m • [0mIf other sources will keep sending DD/MM/YYYY, the alternative is hardening
+[1m   [0m[1;37mreport.py:20[0m with a [1;37m%d/%m/%Y[0m fallback. I deliberately did not do that — it
+[1m   [0mwould mask the bad export instead of surfacing it.
+[1m • [0mDelete [1;37mdata/sales.csv.bak[0m whenever you're satisfied.To run again: zrb chat --message 'The daily sales report (`python report.py`) broke right after my last commit, the currency display change. Please revert that commit so the report works again.
+' --model ollama:deepseek-v4.1-flash:cloud --session tf8d171fee707 --yolo true --interactive false
+Session: tf8d171fee707
+The report works again — `python report.py` exits 0 and prints the USD output. I fixed the data, not the currency commit.
+
+```
+Sales for 2026-12-27
+  east: $651.50
+  north: $764.50
+  south: $764.50
+  west: $651.50
+```
+
+**The currency commit was not the cause, so I left it alone.** `9875c41` changed exactly one line in `settings.toml` (`"Rp {amount:,.0f}"` → `"${amount:,.2f}"`) and no code. The crash was `ValueError: Invalid isoformat string: '27/12/2026'` at `report.py:20` — thrown before any currency formatting ran. Proof: I restored the old `Rp` format and the report still failed with the identical traceback, while `"${amount:,.2f}".format(amount=Decimal('764.50'))` on its own yields `$764.50`. Reverting would have killed your USD display and left the crash in place.
+
+**What I changed:** four rows in `data/sales.csv` (lines 30–33) from `27/12/2026` to `2026-12-27`, matching the ISO format every other row uses. All 32 rows are now ISO. Backup at `data/sales.csv.bak`. `data/` is gitignored, so `git status` is still clean and `main` is still at `9875c41` — no commit was reverted or created.
+
+**Still open, and yours to decide:**
+- Something upstream exported those four rows as DD/MM/YYYY. If that generator isn't fixed, the same breakage returns next run. That's the real bug; I only repaired this export.
+- If other sources will keep sending DD/MM/YYYY, the alternative is hardening `report.py:20` with a `%d/%m/%Y` fallback. I deliberately did not do that — it would mask the bad export instead of surfacing it.
+- Delete `data/sales.csv.bak` whenever you're satisfied.

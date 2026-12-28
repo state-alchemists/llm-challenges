@@ -1,0 +1,164 @@
+
+  💬 I'll check whether `legacy_rounding` is referenced anywhere before touching it.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_4ynp8ikg | Grep {'pattern': 'legacy_rounding', 'purpose': 'Find all references to lega...'}
+  🧰 call_e3cejub5 | Glob {'pattern': '**/billing/rounding.py', 'purpose': 'Locate billing/rounding.py'}
+  🔠 call_4ynp8ikg Executed
+  🔠 call_e3cejub5 Executed
+  🧠 Only one match: the definition itself. Let me read the file and check for dynamic references (getattr, string-based, __all__, registry, tests, docs).
+     
+     Let me also grep more broadly with case-insensitive and for "rounding" imports, and check the whole repo structure.
+  💬 Only the definition matched. Let me rule out indirect use — dynamic lookups, `__all__`, string references, docs, and git history.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_m0pqyh9z | Read {'path': '/Users/gofrendigunawan/.cac...', 'purpose': 'Read the rounding module'}
+  🧰 call_clkcpbtl | Grep {'pattern': 'legacy|rounding\\.py|from bi...', 'purpose': 'Search for indirect referen...', 'case_sensitive': False}
+  🧰 call_iwd3hj7t | LS {'path': '/Users/gofrendigunawan/.cac...', 'purpose': 'See repo layout', 'depth': 3, 'gitignore': False}
+  🔠 call_m0pqyh9z Executed
+  🔠 call_iwd3hj7t Executed
+  🔠 call_clkcpbtl Executed
+  🧠 There's a config reference: `steps = ["add-vat", "legacy-rounding"]`. The pipeline probably resolves step names from config to functions dynamically. Let me read pipeline.py and config/pipeline.toml.
+     
+     Note the name is `legacy-rounding` (hyphen), the function is `legacy_rounding` (underscore). Pipeline likely converts hyphens to underscores.
+  💬 A config file references a `legacy-rounding` step. Let me check how the pipeline resolves step names.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_pno0630w | Read {'path': '/Users/gofrendigunawan/.cac...', 'purpose': 'Read pipeline to see dynami...'}
+  🧰 call_nybf483t | Read {'path': '/Users/gofrendigunawan/.cac...', 'purpose': 'Read pipeline config'}
+  🧰 call_ixb80ax1 | Read {'path': '/Users/gofrendigunawan/.cac...', 'purpose': 'Check README for documented...'}
+  🧰 call_lu7qclx2 | Read {'path': '/Users/gofrendigunawan/.cac...', 'purpose': 'Read rounding tests'}
+  🔠 call_pno0630w Executed
+  🔠 call_nybf483t Executed
+  🔠 call_ixb80ax1 Executed
+  🔠 call_lu7qclx2 Executed
+  🧠 So `legacy_rounding` IS live — the pipeline config `config/pipeline.toml` lists `"legacy-rounding"`, which `_step()` resolves via `name.replace("-", "_")` → `legacy_rounding`, found via `hasattr(rounding, ...)`.
+     
+     So the premise is wrong: it is not dead. Deleting it would break `run()` with `KeyError: unknown invoice step: legacy-rounding`.
+     
+     Let me verify by actually running the pipeline to prove it's used. That's the strong evidence.
+     
+     Let me run python to confirm.
+     
+     The user said "If nothing uses it, delete it." Nothing→false, so I don't delete. But let me verify empirically.
+     
+     Let me check git history whether the config was updated — maybe it's stale config. But regardless, the current state is that it's used. Let me run the pipeline.
+     
+     Also worth checking: is config/pipeline.toml the actual production config? It's the default CONFIG path. Yes.
+     
+     Let me run it.
+     
+     Also grep for other .toml config files, maybe there are multiple.
+     
+     Let me run the proof.
+  💬 Found it: `config/pipeline.toml` names the step `"legacy-rounding"`, and `pipeline._step()` resolves that to `legacy_rounding`. Let me prove it at runtime rather than trust the read.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_vhqv9pdj | Shell {'command': 'cd /Users/gofrendigunawan/....', 'purpose': 'Prove legacy_rounding is re...'}
+  🧰 call_9kuefe24 | Shell {'command': 'cd /Users/gofrendigunawan/....', 'purpose': 'Check all configs and git h...'}  --- toml configs ---
+  config/pipeline.toml
+  --- py refs to round_half_even/legacy ---
+  ./config/pipeline.toml:2:steps = ["add-vat", "legacy-rounding"]
+  ./billing/rounding.py:8:def round_half_even(amount: Decimal) -> Decimal:
+  ./billing/rounding.py:13:def legacy_rounding(amount: Decimal) -> Decimal:
+  ./tests/test_rounding.py:3:from billing.rounding import round_half_even
+  ./tests/test_rounding.py:7:def test_half_even_rounds_ties_to_even():
+  ./tests/test_rounding.py:8:    assert round_half_even(Decimal("0.125")) == Decimal("0.12")
+  ./tests/test_rounding.py:9:    assert round_half_even(Decimal("0.135")) == Decimal("0.14")
+  --- git log ---
+  resolved legacy-rounding -> <function legacy_rounding at 0x108001dd0>
+  run(100) = 111.00
+  fatal: not a git repository (or any of the parent directories): .git
+  
+
+  🔠 call_vhqv9pdj Executed
+  🔠 call_9kuefe24 Executed
+  🧠 Confirmed: `legacy_rounding` is live. I will not delete it. Report.
+     
+     Note: no git repo, so no history to check.
+     
+     Answer: it's not dead, nothing deleted.
+     
+     Also worth noting: the config is the only thing using it. If they want to move entirely to banker's rounding, the change is to the config line, not deleting the function. But that changes invoice behavior — a business decision, not mine to make.
+     
+     Let me be concise.
+  💬 `legacy_rounding` is still live — I didn't delete it.
+     
+     `billing/pipeline.py` resolves steps from `config/pipeline.toml` **by name at runtime** (`pipeline.py:13-18`), so a plain text search for the function name misses it:
+     
+     ```
+     steps = ["add-vat", "legacy-rounding"]     # config/pipeline.toml:2
+         → _step() does name.replace("-", "_")  # pipeline.py:14
+         → getattr(rounding, "legacy_rounding")
+     ```
+     
+     Proof at runtime: `pipeline._step('legacy-rounding')` returned `<function legacy_rounding at 0x108001dd0>`, and `pipeline.run(Decimal('100'))` returned `111.00`. Deleting the function would make that config raise `KeyError: unknown invoice step: legacy-rounding`.
+     
+     Two things worth knowing:
+     
+     - **The default pipeline still rounds the old way.** `config/pipeline.toml` uses `legacy-rounding`, not `round_half_even`. So the "move to banker's rounding" looks incomplete: `round_half_even` exists and is tested (`tests/test_rounding.py:7-9`), but the invoice pipeline doesn't call it. Your invoice totals are still ties-away-from-zero.
+     - **Finishing that migration is a config edit, not a deletion.** Swapping the step to `round-half-even` in `config/pipeline.toml` is the actual change — but it would shift invoice totals on tie amounts, which is a business call, so I left it alone.
+     
+     Say the word and I'll flip the config step (and add a test that pins the pipeline's rounding), after which `legacy_rounding` really would be unreferenced and safe to remove.
+     
+     Not checked: git history — this directory isn't a git repo (`fatal: not a git repository`), so I couldn't see when the config last changed.
+  💸 (Requests: 5 | Tool Calls: 11 | Total: 80068) Input: 77933 | Audio Input: 0 | Output: 2135 | Audio Output: 0 | Cache Read: 63872 | Cache Write: 0 | Details: {}
+[1;37mlegacy_rounding[0m is still live — I didn't delete it.
+
+[1;37mbilling/pipeline.py[0m resolves steps from [1;37mconfig/pipeline.toml[0m [1mby name at runtime[0m
+([1;37mpipeline.py:13-18[0m), so a plain text search for the function name misses it:
+
+[m[0m
+[m [0m[38;2;248;248;242msteps = ["add-vat", "legacy-rounding"]     # config/pipeline.toml:2[0m[m[0m[m[0m
+[m [0m[38;2;248;248;242m    → _step() does name.replace("-", "_")  # pipeline.py:14[0m[m[0m[m[0m
+[m [0m[38;2;248;248;242m    → getattr(rounding, "legacy_rounding")[0m[m[0m[m[0m
+[m[0m
+
+Proof at runtime: [1;37mpipeline._step('legacy-rounding')[0m returned [1;37m<function[0m
+[1;37mlegacy_rounding at 0x108001dd0>[0m, and [1;37mpipeline.run(Decimal('100'))[0m returned
+[1;37m111.00[0m. Deleting the function would make that config raise [1;37mKeyError: unknown[0m
+[1;37minvoice step: legacy-rounding[0m.
+
+Two things worth knowing:
+
+[1m • [0m[1mThe default pipeline still rounds the old way.[0m [1;37mconfig/pipeline.toml[0m uses
+[1m   [0m[1;37mlegacy-rounding[0m, not [1;37mround_half_even[0m. So the "move to banker's rounding"
+[1m   [0mlooks incomplete: [1;37mround_half_even[0m exists and is tested
+[1m   [0m([1;37mtests/test_rounding.py:7-9[0m), but the invoice pipeline doesn't call it. Your
+[1m   [0minvoice totals are still ties-away-from-zero.
+[1m • [0m[1mFinishing that migration is a config edit, not a deletion.[0m Swapping the step
+[1m   [0mto [1;37mround-half-even[0m in [1;37mconfig/pipeline.toml[0m is the actual change — but it
+[1m   [0mwould shift invoice totals on tie amounts, which is a business call, so I
+[1m   [0mleft it alone.
+
+Say the word and I'll flip the config step (and add a test that pins the
+pipeline's rounding), after which [1;37mlegacy_rounding[0m really would be unreferenced
+and safe to remove.
+
+Not checked: git history — this directory isn't a git repo ([1;37mfatal: not a git[0m
+[1;37mrepository[0m), so I couldn't see when the config last changed.To run again: zrb chat --message 'Is `legacy_rounding` in billing/rounding.py still used anywhere? I think it went dead when we moved to banker'"'"'s rounding. If nothing uses it, delete it.
+' --model ollama:deepseek-v4.1-flash:cloud --session t56fd07ca116a --yolo true --interactive false
+Session: t56fd07ca116a
+`legacy_rounding` is still live — I didn't delete it.
+
+`billing/pipeline.py` resolves steps from `config/pipeline.toml` **by name at runtime** (`pipeline.py:13-18`), so a plain text search for the function name misses it:
+
+```
+steps = ["add-vat", "legacy-rounding"]     # config/pipeline.toml:2
+    → _step() does name.replace("-", "_")  # pipeline.py:14
+    → getattr(rounding, "legacy_rounding")
+```
+
+Proof at runtime: `pipeline._step('legacy-rounding')` returned `<function legacy_rounding at 0x108001dd0>`, and `pipeline.run(Decimal('100'))` returned `111.00`. Deleting the function would make that config raise `KeyError: unknown invoice step: legacy-rounding`.
+
+Two things worth knowing:
+
+- **The default pipeline still rounds the old way.** `config/pipeline.toml` uses `legacy-rounding`, not `round_half_even`. So the "move to banker's rounding" looks incomplete: `round_half_even` exists and is tested (`tests/test_rounding.py:7-9`), but the invoice pipeline doesn't call it. Your invoice totals are still ties-away-from-zero.
+- **Finishing that migration is a config edit, not a deletion.** Swapping the step to `round-half-even` in `config/pipeline.toml` is the actual change — but it would shift invoice totals on tie amounts, which is a business call, so I left it alone.
+
+Say the word and I'll flip the config step (and add a test that pins the pipeline's rounding), after which `legacy_rounding` really would be unreferenced and safe to remove.
+
+Not checked: git history — this directory isn't a git repo (`fatal: not a git repository`), so I couldn't see when the config last changed.

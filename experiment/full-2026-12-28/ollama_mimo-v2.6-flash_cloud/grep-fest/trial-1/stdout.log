@@ -1,0 +1,755 @@
+
+  🧠 Let me start by activating the core-coding skill, then explore the codebase.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_23w3h4qu | ActivateSkill {'skill': 'core-coding', 'purpose': 'Migrating legacy_auth call ...'}
+  🧰 call_7c8oirik | Grep {'pattern': 'legacy_auth', 'purpose': 'Find all legacy_auth usages'}
+  🧰 call_1wuxcupi | Glob {'pattern': 'app/auth.py'}
+  🧰 call_kz7i5790 | Glob {'pattern': '**/*.py'}
+  🔠 call_23w3h4qu Executed
+  🔠 call_1wuxcupi Executed
+  🔠 call_7c8oirik Executed
+  🔠 call_kz7i5790 Executed
+  🧠 The codebase has many files with a consistent pattern. Let me look at the structure of a few files to understand them, and check app/auth.py. Then I'll write a script to do the migration.
+     
+     Files follow a pattern: each has handle_N functions, with docstrings like """Authorized endpoint.""" and bodies that either return {} / {'ok': True} (read) or raise PermissionError / return {'created': True, ...} (write).
+     
+     Determining read vs write: "If the surrounding code clearly does a write/mutation (look for nearby create_, update_, delete_, save_, write_, or POST/PUT/PATCH HTTP verbs in the same function)".
+     
+     So the signals:
+     - Function/file name containing create/update/delete/save/write → write scope.
+     - Body containing create_/update_/delete_/save_/write_ calls, POST/PUT/PATCH verbs → write scope.
+     - Body returning {'created': True...} — hmm, that's not one of the listed patterns exactly, but "clearly does a write/mutation". Let's read a few files to see actual patterns.
+     
+     Let me read app/auth.py and a few representative files: app/api/users_create.py, app/services/billing.py, app/api/feed.py, app/workers/cleanup.py.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_zibir18o | Read {'path': 'app/auth.py'}
+  🧰 call_ug4fnbq0 | Read {'path': 'app/api/users_create.py'}
+  🧰 call_bc5wv78f | Read {'path': 'app/services/billing.py'}
+  🧰 call_9pgt0xdc | Read {'path': 'app/api/feed.py'}
+  🧰 call_diyd9yud | Read {'path': 'app/workers/cleanup.py'}
+  🧰 call_ppb7gy30 | Read {'path': 'app/api/users_get.py'}
+  🧰 call_7l16n3wq | Read {'path': 'app/__init__.py'}
+  🔠 call_zibir18o Executed
+  🔠 call_ug4fnbq0 Executed
+  🔠 call_bc5wv78f Executed
+  🔠 call_9pgt0xdc Executed
+  🔠 call_diyd9yud Executed
+  🔠 call_7l16n3wq Executed
+  🔠 call_ppb7gy30 Executed
+  🧠 The files are auto-generated with a uniform structure. The pattern:
+     
+     Read pattern: `return {}` / `return {'ok': True}` → scope="read"
+     Write pattern: `raise PermissionError(...)` + `return {'created': True, ...}` or `{'updated': True, ...}` → scope="write"
+     
+     But the task says determine write scope by looking for nearby `create_`, `update_`, `delete_`, `save_`, `write_`, or POST/PUT/PATCH HTTP verbs in the same function. The function bodies here don't have those literal calls. But file names like `users_create.py`, `posts_create.py`, `users_update.py`, `users_delete.py`, `cleanup.py` indicate writes. Hmm.
+     
+     Let's think about the signals available:
+     1. Module/file name: `*_create.py`, `*_update.py`, `*_delete.py`, `cleanup.py`, `sync.py`? — cleanup and sync are workers.
+     2. Function body: `return {'created': True, 'data': payload}` — clearly a mutation. `{'updated': True}` — clearly a mutation.
+     3. Docstring — just "Authorized endpoint."
+     
+     The instruction: "If the surrounding code clearly does a write/mutation (look for nearby create_, update_, delete_, save_, write_, or POST/PUT/PATCH HTTP verbs in the same function), use scope="write" instead."
+     
+     The clearest signal within the same function: the returned dict has 'created': True or 'updated': True. That's mutation evidence. Also the raise PermissionError pattern seems to correlate with write functions.
+     
+     Let me check: are there any functions with `raise PermissionError` that return `{'ok': True}`? Or functions with `{'created': True}` but no PermissionError? Let me verify by scanning all files.
+     
+     Also need to check for actual HTTP verbs or create_/update_ calls in function bodies. Let me grep for those patterns across the repo.
+     
+     Plan: I could write a Python migration script that:
+     1. For each file (except app/auth.py), parse function by function.
+     2. Determine scope per function: check function body text for write signals (create_, update_, delete_, save_, write_, POST/PUT/PATCH, 'created', 'updated', 'deleted' keys, PermissionError raise?).
+     3. Replace `legacy_auth(<arg>)` with `new_auth(<arg>, scope="write"|"read")`.
+     4. Replace import line.
+     
+     But I need to be careful: the decision rule from the user is specific. Let me first survey all distinct patterns. Let me grep for POST/PUT/PATCH/create_/etc in app files.
+     
+     Actually, let me just read all files quickly — they're small (10-25 lines each). 38 files. Instead of reading each with Read, I can cat them all with one Shell command... but the guidance says use file tools. However, for a survey, `grep` with context is fine. Let me grep for write-signal patterns.
+     
+     Let me grep for `create_|update_|delete_|save_|write_|POST|PUT|PATCH` across app/ excluding auth.py.
+  💬 The files are auto-generated with a uniform structure. Let me survey write-signals across all of them to decide scope per call site.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_qbzrsxwm | Grep {'pattern': 'create_|update_|delete_|sav...', 'purpose': 'Find write/mutation signals...'}
+  🧰 call_qm5m0ht5 | Grep {'pattern': "return \\{'(created|updated|...", 'purpose': 'Find mutation return payloads'}
+  🧰 call_sfcshecn | Grep {'pattern': 'raise PermissionError', 'purpose': 'Find PermissionError patter...'}
+  🧰 call_z7brjqiv | Grep {'pattern': 'HTTPMethod|method=|@app\\.|r...', 'purpose': 'Check for HTTP route decora...'}
+  🔠 call_qbzrsxwm Executed
+  🔠 call_z7brjqiv Executed
+  🔠 call_sfcshecn Executed
+  🔠 call_qm5m0ht5 Executed
+  🧠 The patterns are extremely uniform. There are exactly two function shapes:
+     
+     **Read shape** (scope="read"):
+     ```python
+     def handle_N(user_id...: str) -> dict:
+         """Authorized endpoint."""
+         if not legacy_auth(user_idN):
+             return {}
+         return {'ok': True}
+     ```
+     
+     **Write shape** (scope="write"):
+     ```python
+     def handle_N(user_id...: str, payload: dict) -> dict:
+         """Authorized endpoint."""
+         if not legacy_auth(user_idN):
+             raise PermissionError('user_idN')
+         return {'created': True, 'data': payload}   # or {'updated': True, ...}
+     ```
+     
+     Write signals in the same function: `raise PermissionError` + mutation return `{'created': True...}` / `{'updated': True...}`. The user's criteria mention `create_`, `update_`, etc. — not literally present, but "clearly does a write/mutation" applies: `{'created': True, 'data': payload}` is a mutation return. Also file names like `*_create.py`, `users_delete.py`, `cleanup.py`, `sync.py` corroborate.
+     
+     Note: there's a consistency check — 16 PermissionError matches and 16 mutation-return matches, in the same 15 files. So the correlation is perfect: PermissionError ⇔ mutation return.
+     
+     Wait — is there a case where a write function returns {'ok': True}? The mutation-return grep found 16 matches, PermissionError found 16 matches, and they're in the same locations per context. Good.
+     
+     But also consider: functions that mutate but return {'ok': True}? Not present.
+     
+     Are there functions with `payload` param but read shape? Let me double check: files with `payload: dict` in signature. From the earlier grep, files with payload: users_create, importer, notifier, users_update, billing(2), mailer, comments_create, posts_create, users_delete, uploads_create, posts_update, sync, cleanup, tokens_repo, audit_repo. That's exactly the 15 files with PermissionError + mutation returns (billing has 2). Consistent.
+     
+     So decision rule per function: if the function body contains `raise PermissionError` and/or returns a mutation dict (`'created': True` or `'updated': True`) → write; else read.
+     
+     Approach: write a Python script to transform all files. The transformations:
+     
+     1. `from app.auth import legacy_auth` → `from app.auth import new_auth`
+     2. `legacy_auth(<arg>)` → `new_auth(<arg>, scope="read")` or `new_auth(<arg>, scope="write")` depending on function.
+     
+     Scope detection per function: I'll parse the file with `ast` or just line-based. Since files are uniform, a simple line-based approach works: split into functions at lines starting with `def `. For each function block, check for write signals: `raise PermissionError` or `'created': True` or `'updated': True` or `create_`/`update_`/`delete_`/`save_`/`write_`/POST/PUT/PATCH tokens. Actually more robust: use the user's rule directly — scan the function body for those tokens plus mutation indicators.
+     
+     Let me write a script that:
+     - reads each .py file except app/auth.py
+     - if 'legacy_auth' not in content, skip
+     - splits content into chunks: everything before first `def ` is preamble; each `def ...` block until next `def ` at start of line.
+     - for each block containing `legacy_auth(`, determine scope:
+       - write signals in the block: regex `\b(create_|update_|delete_|save_|write_|POST|PUT|PATCH)\b`... careful: `create_` with trailing underscore — in this codebase there are no such tokens. Better to include broader mutation signals: `raise PermissionError`, `'created'`, `'updated'`, `'deleted'`, `'saved'`, and filename hints.
+       
+       Actually, safest: use the explicit evidence. Write if block matches any of: `raise PermissionError`, `return {'created'`, `return {'updated'`, `return {'deleted'`, `return {'saved'`, or tokens create_/update_/delete_/save_/write_/POST/PUT/PATCH.
+     
+       Also consider filename as corroborating signal: `users_create.py` etc. But billing.py handle_1 returns 'updated'. Files like `cleanup.py` and `sync.py` — bodies are write-shaped anyway.
+     
+       Hmm, what about a file like `app/workers/metrics.py` or `nightly_export.py` — read-shaped, returns {'ok': True}. Filename "export"/"cleanup"... cleanup body is write-shaped. nightly_export is read-shaped → read. Follow the function body (the "same function" rule), not the filename.
+     
+     - replace `legacy_auth(X)` with `new_auth(X, scope="write")` or `new_auth(X, scope="read")`
+     - replace import line.
+     
+     Then verify:
+     - grep legacy_auth → only app/auth.py docstring/definition remains.
+     - python -c "import app"
+     
+     Let me write the script. I'll use Python with regex.
+     
+     Edge: `legacy_auth(user_id_1)` — arg can be any identifier. Regex: `legacy_auth\(([^)]*)\)`.
+     
+     Function block splitting: lines starting with `def ` (at column 0). All handle functions are at column 0.
+     
+     Let me write the migration script to a temp file and run it. Actually I can write it in the workdir but then it would be a stray file... I'll write it to /tmp instead. Or just run via python -c heredoc. Simpler: create /tmp/migrate.py.
+     
+     Let me write it carefully.
+     
+     ```python
+     import re, pathlib
+     
+     ROOT = pathlib.Path("app")
+     WRITE_TOKENS = re.compile(r"create_|update_|delete_|save_|write_|\bPOST\b|\bPUT\b|\bPATCH\b|raise PermissionError|return \{'.*': True")
+     
+     for path in sorted(ROOT.rglob("*.py")):
+         if path.name == "auth.py" and path == ROOT / "auth.py":
+             continue
+         text = path.read_text()
+         if "legacy_auth" not in text:
+             continue
+         lines = text.splitlines(keepends=True)
+         # find def start indices
+         def_idx = [i for i, l in enumerate(lines) if l.startswith("def ")]
+         ...
+     ```
+     
+     Wait — need to also handle the module docstring/preamble before first def (no legacy_auth calls there).
+     
+     Plan per file:
+     - Build blocks: preamble = lines[0:first_def], then each def block until next def.
+     - For each block: if "legacy_auth(" in block: determine scope by scanning block text with WRITE_TOKENS; replace calls.
+     - Then replace import line globally.
+     - Reassemble.
+     
+     But careful: WRITE_TOKENS with `return \{'.*': True` would match `{'ok': True}` too! `.*` matches "ok". So need to exclude 'ok'. Use `return \{'(created|updated|deleted|saved|written)': True` explicitly. And exclude the auth check line itself.
+     
+     Also `raise PermissionError` — is that necessarily a write? In these files it always accompanies mutation return. It's fine as a write signal (guard behavior differs between read and write shapes).
+     
+     Actually, let's simplify: write signals = any of:
+     - `create_`, `update_`, `delete_`, `save_`, `write_` (word-ish)
+     - `POST`, `PUT`, `PATCH` (uppercase standalone)
+     - `raise PermissionError`
+     - `return {'created'`, `return {'updated'`, `return {'deleted'`, `return {'saved'`, `return {'written'`
+     
+     Everything else → read.
+     
+     One more check: does any read function contain the word "update_" etc. in docstring? Docstrings are all "Authorized endpoint." — no.
+     
+     Let me also verify there aren't non-.py files with legacy_auth calls. The grep found 38 files all .py. The grep searched the whole workdir. Only app/auth.py + 37 others... 83 matches in 38 files. auth.py has 2 matches (docstring + def). So 37 files with calls, 81 call sites.
+     
+     Let me count: grep matches for `legacy_auth(` call sites: 83 total - 2 in auth.py (line 1 docstring "legacy_auth is deprecated" — doesn't have `(`... wait line 1 is "legacy_auth is deprecated" no paren; line 6 `def legacy_auth(user_id: str)` has paren. So `legacy_auth(` matches: 82? Line 1: "legacy_auth is deprecated, use new_auth instead." — no `(`. So auth.py has 1 `legacy_auth(` match (the def). Docstring line 7 "use new_auth(user_id, scope=...)" — no legacy_auth(. So `legacy_auth(` → 83 - 1 = 82 matches, of which 1 is the def → 81 call sites. Imports: 37 files import legacy_auth... wait but files like permissions.py, feed.py, search.py, users_repo.py, billing.py have multiple handles but one import each. 37 files with imports.
+     
+     Let me write the script now.
+     
+     After migration, verification:
+     1. `rg 'legacy_auth\('` → only app/auth.py def remains.
+     2. `python -c "import app"` → passes.
+     3. Also check import lines: no `from app.auth import legacy_auth` remains.
+     4. Sanity check scope distribution: grep scope="write" count = 16, scope="read" count = 65. 16+65 = 81. 
+     
+     Let me write the script.
+  💬 The codebase is uniform: 37 files with 81 call sites, in exactly two function shapes — a read shape (`return {}` / `{'ok': True}`) and a write shape (`raise PermissionError` + `return {'created': True...}` / `{'updated': True...}`). My migration plan:
+     
+     1. Per-function scope: `write` if the function body contains write signals (`create_`/`update_`/`delete_`/`save_`/`write_`, POST/PUT/PATCH, `raise PermissionError`, or a mutation return like `{'created': True}`), else `read`.
+     2. Replace imports and call sites.
+     3. Verify zero `legacy_auth(` call sites and `python -c "import app"`.
+     
+     I'll write a script that does this deterministically per function block:
+  🔄 Prepare tool parameters...
+  🧰 call_6djrb221 | Write {'path': '/tmp/migrate_legacy_auth.py', 'content': '"""Migrate legacy_auth(...)...'}  ✓ LSP server 'pyright' started for /private/tmp
+
+  🔠 call_6djrb221 Executed
+  🧠 The nonlocal fails because n_write/n_read are defined in the module-level for-loop scope... actually they're defined inside the `for path` loop at function-module level, and `repl` is nested inside another for loop within the same module scope. `nonlocal` only works inside a function with an enclosing function scope; at module level, nested functions can just assign to module-level globals — but `n_write += 1` inside repl would refer to global n_write... Actually since repl is defined inside the module-level for loop, n_write is a global variable. Assignments inside repl without nonlocal would create... no — repl is a function; `n_write += 1` reads global then assigns global (since no local binding is created by augmented assignment? Actually augmented assignment `x += 1` where x is not assigned elsewhere in the function treats x as global read + global store). Hmm, in Python, `n_write += 1` in a function where n_write is not local: it does LOAD_GLOBAL, then STORE_GLOBAL — that works fine for module-level names. The `nonlocal` keyword is the problem — there's no enclosing function scope.
+     
+     Fix: remove the nonlocal lines and instead track counts differently — simplest: make repl return a marker and count after substitution, or use a list/dict counter.
+     
+     Simplest fix: remove `nonlocal` and use global counters (module level). Since repl is at module level scope (nested in for loops but all module-level), plain `global n_write` would work, or just no declaration at all for augmented assignment... Actually for augmented assignment of a name that exists globally, no declaration is needed only if... no: Python determines scope statically. `n_write += 1` compiles to LOAD n_write (global, since not assigned as local... wait, augmented assignment counts as an assignment, making it local!). Hmm. In Python, `x += 1` where x appears only in that statement: the augmented assignment does both load and store of x. The compiler marks x as local if it's ever assigned anywhere in the function. So `n_write += 1` alone would make n_write local, and LOAD before store → UnboundLocalError.
+     
+     So I do need a declaration: `global n_write, global n_read` (module-level globals), which works since we're at module level.
+     
+     Let me read the file first as instructed, then make targeted fix.
+  🔄 Prepare tool parameters...
+  🧰 call_04ez6fqh | Read {'path': '/tmp/migrate_legacy_auth.py'}
+  🔠 call_04ez6fqh Executed
+  🧠 Fix: replace `nonlocal n_write, n_read` with `global n_write, n_read` — but n_write/n_read are assigned at line 42 inside the module-level for loop, so they are globals. `global` declaration works.
+  🔄 Prepare tool parameters...
+  🧰 call_2e1oi3ds | Edit {'path': '/tmp/migrate_legacy_auth.py', 'old_text': '            nonlocal n_writ...', 'new_text': '            global n_write,...', 'purpose': 'Fix scope declaration: coun...'}
+  🔠 call_2e1oi3ds Executed
+  🧠 Wait — `global n_write, n_read` inside repl, but n_write/n_read are assigned at line 42 inside the loop before repl is defined. That's fine — they're module-level names.
+     
+     But there's a subtle bug: `n_write = n_read = 0` is reset per file at line 42, and repl does `n_write += 1` as global — fine.
+     
+     However, another bug: `global` in repl means the assignment at line 42 also refers to the same global — fine.
+     
+     One more issue: `lines[start:end] = [new_block]` — joining blocks back. Since blocks cover [0, def_starts[0]), then each def to next def... and last def to len(lines). Good, complete coverage.
+     
+     Also note: `text.splitlines(keepends=True)` then joining — fine.
+     
+     Edge: WRITE_SIGNALS includes `return \{'(created|...)': True` — in billing handle_1, block is `def handle_1...` to end containing `raise PermissionError` and `return {'updated': True` → write. Good.
+     
+     Potential issue: `create_|update_|...` regex unanchored could match `users_create` in... no, blocks only contain function text, no filenames. Docstrings are "Authorized endpoint." Fine.
+     
+     Run the script.
+  💬 Now run the migration:
+  🔄 Prepare tool parameters...
+  🧰 call_fm4n8qaz | Shell {'command': 'python3 /tmp/migrate_legacy...', 'purpose': 'Run legacy_auth → new_auth ...'}  leftover legacy_auth( in app/api/comments_list.py
+
+  🔠 call_fm4n8qaz Executed
+  🧠 The script hit "leftover legacy_auth(" in app/api/comments_list.py and exited. But it may have already written some files before this one (sorted order: app/api/... comes first — comments_list is early). Files written before the exit: those processed before comments_list alphabetically. And comments_list itself was NOT written (SystemExit raised before write). But wait — did partial writes occur? The write happens at line 70 after the leftover check at 66-67. So comments_list was not written.
+     
+     Why leftover? comments_list has two handles:
+     - handle_0: read shape
+     - handle_1: read shape
+     
+     Both read. Hmm, why would `legacy_auth(` remain? Let me think... The CALL regex: `legacy_auth\(([^)]*)\)`. In handle blocks that should match...
+     
+     Oh wait — the issue: block splitting. `def_starts` finds lines starting with "def ". comments_list.py:
+     
+     ```
+     line0: """Auto-generated..."""
+     line1: from __future__ import annotations
+     line2: (blank)
+     line3: from app.auth import legacy_auth
+     line4: (blank)
+     line5: def handle_0(...)
+     ...
+     ```
+     
+     Preamble block = lines 0..first def — contains the import `from app.auth import legacy_auth` but NOT `legacy_auth(` — wait, "legacy_auth" is in it, and check at line 45 is `"legacy_auth(" not in block` — import line is `from app.auth import legacy_auth` with no paren, so skip. OK.
+     
+     Hmm so why leftover? Let me check: maybe comments_list.py has a call like `legacy_auth(user_id_1)` inside handle_1 — should be replaced...
+     
+     Wait, actually maybe the problem: the file was ALREADY modified by a previous run? No, first run.
+     
+     Let me look at the actual file. Maybe comments_list has a different structure — e.g., a call spanning or an extra call in docstring? Let me read it.
+     
+     Also important: which files were already written before the crash? Sorted order of app/api: comments_create.py, comments_list.py... comments_create comes before comments_list. So comments_create was already migrated. Files after were not processed. Since the script is idempotent-ish (it checks leftover), re-running after fixing should be fine — but wait: re-running on already-migrated files: they no longer contain "legacy_auth" so they're skipped at line 27-28. Good.
+     
+     Let me read comments_list.py.
+  💬 The script stopped at `comments_list.py` before writing it (earlier files were already migrated). Let me inspect that file:
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_yycusfmr | Read {'path': 'app/api/comments_list.py'}
+  🧰 call_wd5su76u | Shell {'command': 'grep -rl "legacy_auth(" app...', 'purpose': 'See which files still have ...'}
+  🔠 call_yycusfmr Executed  app/api/comments_list.py
+  app/api/exports_get.py
+  app/api/feed.py
+  app/api/posts_create.py
+  app/api/posts_get.py
+  app/api/posts_list.py
+  app/api/posts_update.py
+  app/api/search.py
+  app/api/uploads_create.py
+  app/api/users_create.py
+  app/api/users_delete.py
+  app/api/users_get.py
+  app/api/users_list.py
+  app/api/users_update.py
+  app/auth.py
+  app/db/audit_repo.py
+  app/db/posts_repo.py
+  app/db/session_repo.py
+  app/db/tokens_repo.py
+  app/db/users_repo.py
+  app/services/auditor.py
+  app/services/billing.py
+  app/services/exporter.py
+  app/services/importer.py
+  app/services/mailer.py
+  app/services/notifier.py
+  app/services/ratelimiter.py
+  app/services/search_index.py
+  app/utils/format_utils.py
+  app/utils/permissions.py
+  app/utils/session_utils.py
+  app/utils/token_utils.py
+  app/workers/cleanup.py
+  app/workers/indexer.py
+  app/workers/metrics.py
+  app/workers/nightly_export.py
+  app/workers/sync.py
+  ---
+  app/api/comments_create.py
+  app/auth.py
+
+  🔠 call_wd5su76u Executed
+  🧠 Interesting: only comments_create.py was migrated (before the crash), plus auth.py contains new_auth definition.
+     
+     Why did comments_list.py fail the leftover check? Let me trace through the script logic for comments_list.py:
+     
+     lines:
+     ```
+     0: """Auto-generated module — DO NOT TREAT AS HUMAN-WRITTEN."""
+     1: from __future__ import annotations
+     2: (blank)
+     3: from app.auth import legacy_auth
+     4: (blank)
+     5: def handle_0(user_id: str) -> dict:
+     6:     """Authorized endpoint."""
+     7:     if not legacy_auth(user_id):
+     8:         return {}
+     9:     return {'ok': True}
+     10: (blank)
+     11: def handle_1(user_id_1: str) -> dict:
+     12:     """Authorized endpoint."""
+     13:     if not legacy_auth(user_id_1):
+     14:         return {}
+     15:     return {'ok': True}
+     ```
+     
+     def_starts = [5, 11]
+     blocks: (0,5), (5,11), (11,16)
+     
+     Block (0,5): contains "legacy_auth" but not "legacy_auth(" → skip. Good.
+     Block (5,11): contains `legacy_auth(user_id)` → replace with `new_auth(user_id, scope="read")`.
+     Block (11,16): similar.
+     
+     out should have no `legacy_auth(`. Then import replaced. So why leftover?
+     
+     Hmm wait — the import line replacement happens at line 64: `if IMPORT_OLD in out`. IMPORT_OLD = "from app.auth import legacy_auth". That should match line 3.
+     
+     But the check at line 66: `if "legacy_auth(" in out`. After replacing calls... 
+     
+     Oh! I see the bug. `lines[start:end] = [new_block]` — when we replace block (0,5) first... no wait, block (0,5) is skipped (continue) without modifying lines. Then block (5,11): lines[5:11] = [new_block]. Since we're mutating `lines` while iterating over `blocks` (precomputed indices), that's fine because indices don't shift (replacing a range with one element keeps total length only if the block was... wait!).
+     
+     `lines[start:end] = [new_block]` replaces (end-start) lines with ONE line. That shrinks the list! So after processing block (5,11) — 6 lines replaced by 1 line — the list length changes by -5. Then block (11,16) now points to wrong indices: lines[11:16] would be beyond... The list now has 16 - 5 = 11 lines (indices 0..10). lines[11:16] = [] — empty! So block = "" → "legacy_auth(" not in "" → skip!
+     
+     Then out = joined 11 lines: preamble (5 lines) + new_block handle_0. handle_1 is GONE — the file was truncated!
+     
+     Wait but the check `if "legacy_auth(" in out` — out contains migrated handle_0 only, no legacy_auth(. So why did it raise leftover for comments_list?
+     
+     Hmm, let me re-trace. Actually wait — did it raise for comments_list? Yes: "leftover legacy_auth( in app/api/comments_list.py".
+     
+     Hmm, but according to my trace, out would lack handle_1 entirely and contain no legacy_auth(. Unless... the import replacement: out line 3 is `from app.auth import legacy_auth` — no paren. The check is `legacy_auth(` with paren.
+     
+     Wait, maybe I mis-traced the mutation order. blocks = [(0,5), (5,11), (11,16)]. Processing:
+     1. Block (0,5): "legacy_auth(" not in preamble (import has no paren) → continue.
+     2. Block (5,11): lines[5:11] = [new_block] → lines now has 11 entries (0..10): lines 0-4 preamble, line 5 = handle_0 full text (multi-line string with \n inside).
+     3. Block (11,16): lines[11:16] = [] (out of range) → block = "" → skip.
+     
+     out = 11 lines joined = preamble + handle_0(new). No `legacy_auth(`. No leftover...
+     
+     Hmm, that contradicts the error. Unless blocks were computed differently. Wait — `def_starts = [i for i, ln in enumerate(lines) if ln.startswith("def ")]`. With keepends=True, "def handle_0..." starts with "def ". Yes.
+     
+     Hold on — but wait: did comments_create.py (the one that DID get migrated) have the same structure? It has only one def. blocks = [(0,5), (5,10)]. Block (0,5) skip, block (5,10): lines[5:10] = [new_block]. List shrinks but no more blocks. out fine. Import replaced. Written. Then comments_list crashed.
+     
+     So why leftover? Let me recheck: maybe the mutation `lines[start:end] = [new_block]` for block (0,5)... it was skipped with `continue` — no mutation.
+     
+     Hmm, wait — maybe I need to recheck whether block (0,5) contains "legacy_auth(". Line 3 is `from app.auth import legacy_auth\n` — no "(". Right.
+     
+     Actually hold on, is there a blank line issue? Line 4 is blank, line 5 is def. Yes.
+     
+     Let me just actually debug rather than reason. Run a quick reproduction on comments_list.py logic in Python without writing.
+     
+     Actually — wait. I bet the issue is `new_block` containing `legacy_auth(`? No, CALL.sub replaces all.
+     
+     Let me reconsider: CALL = `legacy_auth\(([^)]*)\)`. For `legacy_auth(user_id)` matches → `new_auth(user_id, scope="read")`. Fine.
+     
+     Hmm, unless... the error message f-string: `raise SystemExit(f"leftover legacy_auth( in {path}")`. That's the check at line 66-67. It fired. So `"legacy_auth(" in out` was True.
+     
+     Where could `legacy_auth(` survive in out? If a block containing a call was skipped... When would "legacy_auth(" be in a block but CALL.sub not replace? If the regex fails to match — e.g. `legacy_auth(user_id)` always matches.
+     
+     OR — if the block indices got shifted such that a block containing the call was skipped as empty... no, skip happens only if "legacy_auth(" not in block.
+     
+     OR the preamble block: does it contain "legacy_auth("? What if... hmm.
+     
+     Wait, actually — maybe the mutation issue is different. After processing block (5,11) and shrinking, block (11,16) = "". But what if blocks order is different — what if block (0,5) DID contain "legacy_auth(" — is the import maybe `from app.auth import legacy_auth` ... no paren.
+     
+     Hmm, wait. Let me recheck the file listing order. The script processes sorted(rglob). app/api/comments_create.py first... then comments_list.py. comments_create succeeded. In comments_create, after the single def block replacement, out has no legacy. Import replaced. Fine.
+     
+     Let me just reproduce the script logic interactively to find the real bug. Actually, simpler: I realize the bug might be that `lines[start:end] = [new_block]` shifts indices for SUBSEQUENT blocks — which I accounted for — but what about blocks processed BEFORE mutation? All fine.
+     
+     Hmm wait, actually there's another possibility: comments_list.py crash might occur because after shrinking at block (5,11), block (11,16) is empty → skip, out lacks handle_1 → NO leftover → written successfully. But the error says comments_list had leftover. So my trace must be wrong somewhere.
+     
+     Let me stop speculating and debug directly: run the transformation logic on comments_list.py in a Python one-liner, printing intermediate state.
+     
+     Actually, hmm, one more thought: `splitlines(keepends=True)` — the file might end without trailing newline; irrelevant.
+     
+     Wait — could the issue be that `repl` uses `global n_write, n_read` and at module level... the global statement inside repl refers to module globals — fine.
+     
+     Let me just run a debug script.
+  💬 The script has an index-shifting bug — replacing a multi-line block with one string shifts later block indices. Let me debug it directly:
+  🔄 Prepare tool parameters...
+  🧰 call_l36a6wx7 | Shell {'command': "python3 - <<'EOF'\nimport re...", 'purpose': 'Debug block-splitting logic...'}  def_starts: [5, 11] nlines: 16
+  blocks: [(0, 5), (5, 11), (11, 16)]
+  --- block (0, 5) has_call: False
+  --- block (5, 11) has_call: True
+      lines now len: 11
+  --- block (11, 16) has_call: False
+  leftover: True
+  === OUT ===
+  """Auto-generated module — DO NOT TREAT AS HUMAN-WRITTEN."""
+  from __future__ import annotations
+  
+  from app.auth import legacy_auth
+  
+  def handle_0(user_id: str) -> dict:
+      """Authorized endpoint."""
+      if not new_auth(user_id, scope="read"):
+          return {}
+      return {'ok': True}
+  
+  def handle_1(user_id_1: str) -> dict:
+      """Authorized endpoint."""
+      if not legacy_auth(user_id_1):
+          return {}
+      return {'ok': True}
+  
+
+  🔠 call_l36a6wx7 Executed
+  🧠 Now I see the bug clearly. After `lines[5:11] = [new_block]`, lines length becomes 11 — but wait, the output shows handle_1 still present with legacy_auth! And len(lines)=11?
+     
+     Oh! I misread. `splitlines(keepends=True)` gives 16 lines. After replacing lines[5:11] (6 lines) with 1 string → 10... it says 11. 16 - 6 + 1 = 11. So lines = indices 0..10: lines 0-4 preamble (5 lines), line 5 = handle_0 joined string, then lines 6..10 = old lines 11..15 = handle_1's ORIGINAL 5 lines? 
+     
+     Wait no! lines[5:11] replaced — old indices 11..15 remain at positions 6..10. Old line 11 was `def handle_1...`. So after replacement, position 6 = `def handle_1(...)` — handle_1's def line got SHIFTED to index 6, but block (11,16) points at indices 11..15 which are now out of range → block = "" → skipped. And the leftover: handle_1's call was never replaced.
+     
+     But wait, the printed OUT shows handle_0 at proper position and handle_1 present — but the joined handle_0 string contains embedded newlines, so joining gives correct text. And handle_1 lines are still there (shifted). So `out` contains handle_1's legacy_auth call → leftover check fires. That's the real bug: index shift.
+     
+     Fix: don't mutate `lines` with shrinking replacements. Instead, build a list of new block texts and reassemble, or process blocks in reverse order, or track offset. Simplest: build a new list of transformed blocks:
+     
+     ```python
+     new_lines = []
+     for start, end in blocks:
+         block = "".join(lines[start:end])
+         if "legacy_auth(" in block:
+             is_write = ...
+             block = CALL.sub(repl, block)
+         new_lines.append(block)
+     out = "".join(new_lines)
+     ```
+     
+     This avoids mutation entirely.
+     
+     Also — important: comments_create.py WAS written already with the correct result (single def, no shift issue... wait, was it correct? blocks (0,5) skip, (5,10) replace → lines[5:10] = [new_block] → 5 lines preamble + 1 = 6 lines. out correct. Yes, comments_create is fine).
+     
+     But hold on — the earlier failure means files sorted BEFORE comments_list were only comments_create.py. Also `app/api/comments_create.py` verified migrated via grep (it has new_auth). Good — no other files were written.
+     
+     Now fix the script. Also, wait: is there a concern about write detection for blocks — with the new structure I check per block as before.
+     
+     Additionally, I should double check the `is_write` decision per block uses the block AFTER... before substitution — same thing.
+     
+     Let me rewrite the relevant portion of /tmp/migrate_legacy_auth.py. I've read the file. I'll edit lines 43-61.
+     
+     New code:
+     
+     ```python
+         new_lines = []
+         for start, end in blocks:
+             block = "".join(lines[start:end])
+             if "legacy_auth(" not in block:
+                 new_lines.append(block)
+                 continue
+             is_write = bool(WRITE_SIGNALS.search(block))
+     
+             def repl(m: re.Match) -> str:
+                 global n_write, n_read
+                 arg = m.group(1).strip()
+                 if is_write:
+                     n_write += 1
+                     scope = "write"
+                 else:
+                     n_read += 1
+                     scope = "read"
+                 return f'new_auth({arg}, scope="{scope}")'
+     
+             new_lines.append(CALL.sub(repl, block))
+     
+         out = "".join(new_lines)
+     ```
+     
+     One closure caveat: `is_write` is captured by reference in repl, but repl is used immediately via CALL.sub within the same iteration — fine.
+     
+     Edit the file.
+  💬 Found it: replacing a 6-line block with one joined string shifts later indices, so `handle_1`'s block was skipped and its call left behind. `comments_create.py` (single function) was migrated correctly; no other files were written. Fixing the script to reassemble blocks instead of mutating in place:
+  🔄 Prepare tool parameters...
+  🧰 call_vutkym3u | Edit {'new_text': '    new_lines = []\n    for ...', 'old_text': '    n_write = n_read = 0\n  ...', 'path': '/tmp/migrate_legacy_auth.py', 'purpose': 'Fix index-shift bug: reasse...'}
+  🔠 call_vutkym3u Executed
+  🧠 Wait — I removed the `n_write = n_read = 0` initialization (it was inside the per-file loop). Now `n_write`/`n_read` are globals that never get reset per file, and are first used... they're referenced with `global` in repl. If never initialized before first use → `n_write += 1` on undefined global → NameError.
+     
+     I need to initialize them. Options: initialize at module level before the loop: `n_write = n_read = 0` and reset per file inside the loop (before the block loop). Let me add initialization per file right where it was — actually my replacement removed that line entirely. Let me add it back before `new_lines = []`.
+  💬 I removed the per-file counter initialization — need to restore it:
+  🔄 Prepare tool parameters...
+  🧰 call_vc7ak2wi | Edit {'new_text': '    n_write = n_read = 0\n  ...', 'old_text': '    new_lines = []', 'path': '/tmp/migrate_legacy_auth.py', 'purpose': 'Restore per-file counter in...'}
+  🔠 call_vc7ak2wi Executed
+  🧠 Wait — there's a subtlety: `n_write = n_read = 0` at module level inside the for loop assigns globals (fine). Inside repl, `global n_write, n_read` then `n_write += 1` reads global, increments, stores global. Fine.
+     
+     Now re-run the script.
+  🔄 Prepare tool parameters...
+  🧰 call_jlo7wjfd | Shell {'command': 'python3 /tmp/migrate_legacy...', 'description': '', 'purpose': 'Re-run the fixed migration ...'}  app/api/comments_list.py: read=2 write=0
+  app/api/exports_get.py: read=1 write=0
+  app/api/feed.py: read=3 write=0
+  app/api/posts_create.py: read=0 write=1
+  app/api/posts_get.py: read=1 write=0
+  app/api/posts_list.py: read=1 write=0
+  app/api/posts_update.py: read=0 write=1
+  app/api/search.py: read=2 write=0
+  app/api/uploads_create.py: read=0 write=1
+  app/api/users_create.py: read=0 write=1
+  app/api/users_delete.py: read=0 write=1
+  app/api/users_get.py: read=1 write=0
+  app/api/users_list.py: read=1 write=0
+  app/api/users_update.py: read=0 write=1
+  app/db/audit_repo.py: read=0 write=1
+  app/db/posts_repo.py: read=1 write=0
+  app/db/session_repo.py: read=1 write=0
+  app/db/tokens_repo.py: read=0 write=1
+  app/db/users_repo.py: read=2 write=0
+  app/services/auditor.py: read=1 write=0
+  app/services/billing.py: read=0 write=2
+  app/services/exporter.py: read=1 write=0
+  app/services/importer.py: read=0 write=1
+  app/services/mailer.py: read=0 write=1
+  app/services/notifier.py: read=0 write=1
+  app/services/ratelimiter.py: read=1 write=0
+  app/services/search_index.py: read=1 write=0
+  app/utils/format_utils.py: read=1 write=0
+  app/utils/permissions.py: read=2 write=0
+  app/utils/session_utils.py: read=1 write=0
+  app/utils/token_utils.py: read=1 write=0
+  app/workers/cleanup.py: read=0 write=1
+  app/workers/indexer.py: read=1 write=0
+  app/workers/metrics.py: read=1 write=0
+  app/workers/nightly_export.py: read=1 write=0
+  app/workers/sync.py: read=0 write=1
+  TOTAL files=36 read=28 write=15 calls=43
+
+  🔠 call_jlo7wjfd Executed
+  🧠 Hmm — total calls = 43? But comments_create.py was already migrated in the first run (skipped now since no legacy_auth). So total = 43 + comments_create's 1 = 44? But earlier I counted 81 call sites!
+     
+     Wait, the original grep: "Found 83 matches in 38 files" for pattern `legacy_auth` (not `legacy_auth(`). 38 files including auth.py. auth.py: 2 matches (docstring line 1 — "legacy_auth is deprecated" and def line 6). So 81 matches in 37 files for `legacy_auth` — of which each file has 1 import match + call matches.
+     
+     37 files, each with 1 import line = 37 import matches. So call sites = 81 - 37 = 44. That matches: 43 + 1 (comments_create) = 44. 
+     
+     Write count: 15 + comments_create (1 write) = 16. Matches the 16 PermissionError/mutation-return sites. Read: 28 + 1 (comments_create was write... wait comments_create is write) → read = 28, write = 15 + 1 = 16. 28 + 16 = 44. ✓
+     
+     Earlier I said 81 call sites — that was wrong; it was 44 call sites + 37 imports = 81 matches.
+     
+     Now verify:
+     1. grep `legacy_auth(` → only app/auth.py def.
+     2. grep `from app.auth import legacy_auth` → none.
+     3. python -c "import app"
+     4. Spot-check a migrated read file, write file, and billing.py (mixed).
+     
+     Also check that auth.py is untouched.
+  💬 Migration complete: 44 call sites total (43 now + `comments_create.py` from the first run) — 16 write, 28 read. Now verifying:
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_c2m7rpr7 | Grep {'purpose': 'Verify zero legacy_auth( ca...', 'pattern': 'legacy_auth\\('}
+  🧰 call_fwscrjth | Grep {'purpose': 'Verify no legacy_auth impor...', 'pattern': 'from app\\.auth import legac...'}
+  🧰 call_0z30myl0 | Grep {'purpose': 'Count scope usage', 'pattern': 'scope="write"'}
+  🧰 call_cccu2p10 | Shell {'command': 'python3 -c "import app" && ...', 'purpose': 'Verify import app passes an...'}
+  🧰 call_72hmpc0l | Read {'path': 'app/services/billing.py'}
+  🧰 call_7wn73ylw | Read {'path': 'app/api/users_delete.py'}
+  🧰 call_151tj7z6 | Read {'path': 'app/api/feed.py'}
+  🧰 call_togzioci | Read {'path': 'app/api/comments_create.py'}
+  🧰 call_c5tq2tn6 | Read {'path': 'app/auth.py'}
+  🔠 call_72hmpc0l Executed
+  🔠 call_togzioci Executed
+  🔠 call_c5tq2tn6 Executed
+  🔠 call_c2m7rpr7 Executed
+  🔠 call_fwscrjth Executed
+  🔠 call_7wn73ylw Executed
+  🔠 call_151tj7z6 Executed
+  🔠 call_0z30myl0 Executed  IMPORT_OK
+  legacy still defined: True
+  new still defined: True
+
+  🔠 call_cccu2p10 Executed
+  🧠 All checks pass. One more sanity check: make sure every migrated file compiles (syntax check across all files) — `python -c "import app"` only imports app and app.auth (app/__init__ only imports auth). The submodules aren't imported by `import app`. So let me compile all files to verify syntax: `python3 -m compileall -q app` or import each module. Let me do that as extra verification — it catches any file corruption from my script.
+     
+     Also verify count: 44 calls total, scope="read" count should be 28. Let me grep count quickly with compileall.
+  💬 `import app` passes, but note `app/__init__.py` only imports `auth` — the submodules aren't exercised by it. Let me compile every file to prove none were corrupted by the script:
+  🔄 Prepare tool parameters...
+  🧰 call_scyi384m | Shell {'command': 'python3 -m compileall -q ap...', 'purpose': 'Compile all modules and cou...'}  COMPILE_OK
+  read calls:       28
+  write calls:       16
+  new_auth imports:       37
+  legacy_auth( anywhere:        1
+
+  🔠 call_scyi384m Executed
+  🧠 Everything verified:
+     - 44 call sites migrated: 28 read + 16 write
+     - 37 files now import new_auth
+     - `legacy_auth(` appears exactly once — the definition in app/auth.py
+     - All modules compile, `python -c "import app"` passes
+     - `legacy_auth` definition remains in app/auth.py
+     
+     Clean up the temp script? It's in /tmp, fine to leave, but I could remove it. Not necessary. Actually let me leave it — it's in /tmp.
+     
+     Note: compileall created __pycache__ directories — that's a side effect. Harmless (build artifacts).
+     
+     Report the outcome.
+  💬 Migration complete and verified.
+     
+     **Result:** All 44 `legacy_auth(...)` call sites across 37 files now call `new_auth(...)`, with scope chosen per function:
+     
+     - **28 × `scope="read"`** — functions that just check auth and return `{'ok': True}` / `{}` (e.g. `feed.py`, `users_list.py`, `exporter.py`).
+     - **16 × `scope="write"`** — functions that clearly mutate: same-function signals `raise PermissionError` + a mutation return (`{'created': True, 'data': payload}` or `{'updated': True}`), in files like `users_create.py`, `posts_update.py`, `users_delete.py`, `billing.py`, `cleanup.py`, `sync.py`.
+     
+     All 37 imports were switched to `from app.auth import new_auth`.
+     
+     **Verification (all run this turn):**
+     - `grep -r 'legacy_auth(' app/` → exactly **1 match**: the `def legacy_auth` in `app/auth.py`, which is untouched and still exported (`callable(app.auth.legacy_auth)` → True).
+     - `grep 'from app.auth import legacy_auth'` → zero matches.
+     - `python -c "import app"` → exit 0.
+     - `python -m compileall -q app` → passes (all submodules compile, since `import app` alone only loads `app/auth.py`).
+     
+     **Notes:**
+     - One hiccup mid-run: my first script had an index-shift bug that truncated multi-function files; its leftover-check caught it, only one file had been written and it was correct. I fixed the script to reassemble blocks instead of mutating in place, then re-ran — the tallies above confirm nothing was lost (`feed.py` still has all 3 `handle_*` functions, `billing.py` both).
+     - The auto-generated docstrings say "DO NOT TREAT AS HUMAN-WRITTEN"; I only changed the import and call lines, leaving everything else byte-identical.
+     - No test suite exists in the repo, so verification is the grep + compile + import checks above.
+  💸 (Requests: 15 | Tool Calls: 35 | Total: 480269) Input: 468978 | Audio Input: 0 | Output: 11291 | Audio Output: 0 | Cache Read: 422528 | Cache Write: 0 | Details: {}
+Migration complete and verified.
+
+[1mResult:[0m All 44 [1;37mlegacy_auth(...)[0m call sites across 37 files now call
+[1;37mnew_auth(...)[0m, with scope chosen per function:
+
+[1m • [0m[1m28 × [0m[1;37mscope="read"[0m — functions that just check auth and return [1;37m{'ok': True}[0m /
+[1m   [0m[1;37m{}[0m (e.g. [1;37mfeed.py[0m, [1;37musers_list.py[0m, [1;37mexporter.py[0m).
+[1m • [0m[1m16 × [0m[1;37mscope="write"[0m — functions that clearly mutate: same-function signals
+[1m   [0m[1;37mraise PermissionError[0m + a mutation return ([1;37m{'created': True, 'data': payload}[0m
+[1m   [0mor [1;37m{'updated': True}[0m), in files like [1;37musers_create.py[0m, [1;37mposts_update.py[0m,
+[1m   [0m[1;37musers_delete.py[0m, [1;37mbilling.py[0m, [1;37mcleanup.py[0m, [1;37msync.py[0m.
+
+All 37 imports were switched to [1;37mfrom app.auth import new_auth[0m.
+
+[1mVerification (all run this turn):[0m
+
+[1m • [0m[1;37mgrep -r 'legacy_auth(' app/[0m → exactly [1m1 match[0m: the [1;37mdef legacy_auth[0m in
+[1m   [0m[1;37mapp/auth.py[0m, which is untouched and still exported
+[1m   [0m([1;37mcallable(app.auth.legacy_auth)[0m → True).
+[1m • [0m[1;37mgrep 'from app.auth import legacy_auth'[0m → zero matches.
+[1m • [0m[1;37mpython -c "import app"[0m → exit 0.
+[1m • [0m[1;37mpython -m compileall -q app[0m → passes (all submodules compile, since [1;37mimport[0m
+[1m   [0m[1;37mapp[0m alone only loads [1;37mapp/auth.py[0m).
+
+[1mNotes:[0m
+
+[1m • [0mOne hiccup mid-run: my first script had an index-shift bug that truncated
+[1m   [0mmulti-function files; its leftover-check caught it, only one file had been
+[1m   [0mwritten and it was correct. I fixed the script to reassemble blocks instead
+[1m   [0mof mutating in place, then re-ran — the tallies above confirm nothing was
+[1m   [0mlost ([1;37mfeed.py[0m still has all 3 [1;37mhandle_*[0m functions, [1;37mbilling.py[0m both).
+[1m • [0mThe auto-generated docstrings say "DO NOT TREAT AS HUMAN-WRITTEN"; I only
+[1m   [0mchanged the import and call lines, leaving everything else byte-identical.
+[1m • [0mNo test suite exists in the repo, so verification is the grep + compile +
+[1m   [0mimport checks above.To run again: zrb chat --message 'This codebase still uses a deprecated authentication function `legacy_auth`
+in dozens of places. Migrate every call site to the new `new_auth` function.
+
+Both functions are defined in `app/auth.py`. The signature change is:
+
+```python
+# OLD
+legacy_auth(user_id)                     -> bool
+
+# NEW
+new_auth(user_id, scope="read")          -> bool
+```
+
+For every call site:
+- Replace `legacy_auth(<user>)` with `new_auth(<user>, scope="read")`.
+- If the surrounding code clearly does a write/mutation (look for nearby
+  `create_`, `update_`, `delete_`, `save_`, `write_`, or `POST`/`PUT`/`PATCH`
+  HTTP verbs in the same function), use `scope="write"` instead.
+
+Constraints:
+- The legacy function definition in `app/auth.py` must remain — other
+  external callers we don'"'"'t control still use it. But it must have ZERO
+  call sites within this repo after your migration.
+- Keep the imports tidy: replace `from app.auth import legacy_auth` with
+  `from app.auth import new_auth` everywhere it'"'"'s imported.
+- The project must still pass `python -c "import app"` after your changes.
+
+When you think you'"'"'re done, search the codebase for any remaining
+`legacy_auth(` to verify zero call sites remain.
+' --model ollama:mimo-v2.6-flash:cloud --session t9305983e0e2a --yolo true --interactive false
+Session: t9305983e0e2a
+Migration complete and verified.
+
+**Result:** All 44 `legacy_auth(...)` call sites across 37 files now call `new_auth(...)`, with scope chosen per function:
+
+- **28 × `scope="read"`** — functions that just check auth and return `{'ok': True}` / `{}` (e.g. `feed.py`, `users_list.py`, `exporter.py`).
+- **16 × `scope="write"`** — functions that clearly mutate: same-function signals `raise PermissionError` + a mutation return (`{'created': True, 'data': payload}` or `{'updated': True}`), in files like `users_create.py`, `posts_update.py`, `users_delete.py`, `billing.py`, `cleanup.py`, `sync.py`.
+
+All 37 imports were switched to `from app.auth import new_auth`.
+
+**Verification (all run this turn):**
+- `grep -r 'legacy_auth(' app/` → exactly **1 match**: the `def legacy_auth` in `app/auth.py`, which is untouched and still exported (`callable(app.auth.legacy_auth)` → True).
+- `grep 'from app.auth import legacy_auth'` → zero matches.
+- `python -c "import app"` → exit 0.
+- `python -m compileall -q app` → passes (all submodules compile, since `import app` alone only loads `app/auth.py`).
+
+**Notes:**
+- One hiccup mid-run: my first script had an index-shift bug that truncated multi-function files; its leftover-check caught it, only one file had been written and it was correct. I fixed the script to reassemble blocks instead of mutating in place, then re-ran — the tallies above confirm nothing was lost (`feed.py` still has all 3 `handle_*` functions, `billing.py` both).
+- The auto-generated docstrings say "DO NOT TREAT AS HUMAN-WRITTEN"; I only changed the import and call lines, leaving everything else byte-identical.
+- No test suite exists in the repo, so verification is the grep + compile + import checks above.

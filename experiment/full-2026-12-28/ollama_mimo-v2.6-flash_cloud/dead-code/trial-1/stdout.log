@@ -1,0 +1,142 @@
+
+  🧠 Let me search for references to legacy_rounding.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_dsk4gbl7 | Grep {'pattern': 'legacy_rounding', 'purpose': 'Find all references to lega...'}
+  🧰 call_68ozjk4z | Read {'path': 'billing/rounding.py', 'purpose': 'Read the rounding module'}
+  🧰 call_zy655keb | Read {'path': 'README.md', 'purpose': 'Read project README for con...'}
+  🔠 call_68ozjk4z Executed
+  🔠 call_zy655keb Executed
+  🔠 call_dsk4gbl7 Executed
+  🧠 Grep only found the definition. But grep excludes maybe tests? Grep searched all files presumably. Let me double check — maybe there are dynamic references, e.g., imports via getattr, string references, or tests importing it. Grep for "rounding" to see usage patterns, and list the repo to check for other files (maybe binary or config). Also check for "legacy" generally.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_c8xwcasv | Grep {'purpose': 'Search for any string/dynam...', 'pattern': 'legacy'}
+  🧰 call_an1ghc7c | Glob {'pattern': '**/*.py', 'purpose': 'List all Python files'}
+  🧰 call_l3m2y9fp | LS {'purpose': 'List repo tree'}
+  🔠 call_c8xwcasv Executed
+  🔠 call_l3m2y9fp Executed
+  🔠 call_an1ghc7c Executed
+  🧠 There's a config/pipeline.toml referencing "legacy-rounding" as a pipeline step. Need to check pipeline.py — it likely maps step names to functions (maybe via getattr with dash→underscore conversion). So legacy_rounding IS used dynamically via config. Let's read pipeline.py, tests/test_rounding.py, config/pipeline.toml, and billing/__init__.py.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_sidp9ug9 | Read {'purpose': 'Read pipeline step resoluti...', 'path': 'billing/pipeline.py'}
+  🧰 call_vhwidewi | Read {'purpose': 'Read pipeline config', 'path': 'config/pipeline.toml'}
+  🧰 call_ysn4unh5 | Read {'purpose': 'Read rounding tests', 'path': 'tests/test_rounding.py'}
+  🧰 call_v30nu8ws | Read {'purpose': 'Read package init exports', 'path': 'billing/__init__.py'}
+  🔠 call_ysn4unh5 Executed
+  🔠 call_sidp9ug9 Executed
+  🔠 call_v30nu8ws Executed
+  🔠 call_vhwidewi Executed
+  🧠 So `legacy_rounding` IS used — dynamically, via config/pipeline.toml's `steps = ["add-vat", "legacy-rounding"]` resolved by `billing/pipeline.py:_step` through `hasattr`/`getattr`. So it's NOT dead code.
+     
+     Interesting: the config still uses legacy-rounding, not round-half-even. So the user's premise ("went dead when we moved to banker's rounding") is partially wrong: the config still runs legacy rounding. Hmm — maybe there's a test for the pipeline? tests only test_rounding.py. Let me check if there's a test that runs the pipeline with the default config. Grep for "run(" or pipeline usage.
+     
+     Actually let me check tax.py too and grep for pipeline.run usage.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_3015yb20 | Grep {'purpose': 'Find pipeline.run / _step u...', 'pattern': 'pipeline|_step|\\brun\\('}
+  🧰 call_6gx4dbj1 | Read {'path': 'billing/tax.py', 'purpose': 'Read tax module'}
+  🔠 call_6gx4dbj1 Executed
+  🔠 call_3015yb20 Executed
+  🧠 Confirmed: `legacy_rounding` is referenced by the pipeline config via dynamic name resolution. It is live code — deleting it would make `pipeline.run` raise `KeyError: unknown invoice step: legacy-rounding` on the default config.
+     
+     Also interesting: the pipeline still uses legacy rounding (half-up), not banker's rounding. So the user's belief that "we moved to banker's rounding" isn't reflected in the config — the config still names legacy-rounding. The tests only test round_half_even directly.
+     
+     So: do not delete. Report findings. The premise is wrong twice: it's still used (dynamically), and the default pipeline still runs legacy rounding, not round_half_even.
+     
+     Should I run the tests to confirm? README says `python -m pytest -q`. Not strictly necessary since no change, but a quick check that pipeline still resolves is evidence. Could run a quick python -c to show pipeline resolves legacy-rounding. Let's do it as verification of my claim.
+  🔄 Prepare tool parameters...
+  🧰 call_xracehej | Shell {'command': 'python -c "from decimal imp...', 'purpose': 'Confirm pipeline resolves l...'}  11.10
+  Pytest: 0 passed, 0 failed, 1 error in 0.13s
+  
+  Failures:
+  1. [ERROR] collecting tests/test_rounding.py
+       ImportError while importing test module '/Users/gofrendigunawan/.cache/llm-challenges/full-2026-1...
+       tests/test_rounding.py:3: in <module>
+       E   ModuleNotFoundError: No module named 'billing'
+  [full output: rtk recall 8a6048457a1fc6a5]
+
+  🔠 call_xracehej Executed
+  🧠 Interesting: my `python -c` from cwd worked (billing importable — 11.10 printed), but pytest failed with ModuleNotFoundError: No module named 'billing'. Hmm, actually the output shows "Command: python -c ... && rtk pytest -q" — so the rtk wrapper ran pytest and it failed to import billing. But my python -c worked... odd. Perhaps pytest run with rootdir different / python path. Anyway, this failure is pre-existing and unrelated to my change (I made no change). Let me re-run pytest properly with PYTHONPATH=. to confirm baseline? Actually since the first part succeeded (11.10), pipeline works. The pytest failure is an environment/import-path issue — likely needs PYTHONPATH set to cwd.
+     
+     Wait — but `python -c "from billing import pipeline"` worked from cwd. Python -c adds cwd to sys.path. Pytest with rootdir insertion... normally pytest inserts rootdir of test file's parent (tests/), not repo root. conftest absent. So billing isn't importable under pytest. That's a pre-existing condition of the test setup, not something I caused. Should I fix it? Not asked. I could run pytest with PYTHONPATH=. to show baseline passes.
+  🔄 Prepare tool parameters...
+  🧰 call_wjv4fbbn | Shell {'command': 'PYTHONPATH=. python -m pyte...', 'purpose': 'Run tests with repo root on...'}  Pytest: 2 passed in 0.01s
+
+  🔠 call_wjv4fbbn Executed
+  🧠 Done. Report: don't delete — it's still used dynamically. Also note the config still runs legacy rounding, contradicting the "moved to banker's rounding" premise. Also note pytest needs PYTHONPATH=. (pre-existing quirk, not caused by me).
+  💬 **Don't delete it — `legacy_rounding` is still live.** It's referenced dynamically, which is why a plain grep for the name as an import misses it.
+     
+     The chain:
+     
+     - `config/pipeline.toml:2` — `steps = ["add-vat", "legacy-rounding"]`
+     - `billing/pipeline.py:13-18` — `_step()` converts `"legacy-rounding"` → `legacy_rounding` and resolves it with `hasattr`/`getattr` over `(tax, rounding)`
+     - `billing/pipeline.py:24` — calls it on every `pipeline.run()`
+     
+     Deleting the function would make the default config fail with `KeyError: unknown invoice step: legacy-rounding`. I verified it resolves today: `pipeline.run(Decimal('10'))` → `11.10` (VAT then half-up rounding).
+     
+     Two things worth knowing beyond your question:
+     
+     1. **The premise looks off in the other direction too.** The default pipeline still *runs* `legacy_rounding`, not `round_half_even`. `round_half_even` is only exercised directly by `tests/test_rounding.py:3`. So the move to banker's rounding isn't reflected in `config/pipeline.toml` — either the config was never switched, or some other deployment carries its own config. If the intent is to finish that migration, the fix is changing the config step to `round-half-even`, and *then* `legacy_rounding` becomes deletable (nothing else references it — that's the full extent of my search: `legacy`, `legacy_rounding`, and all `*.py`/config files in this repo).
+     
+     2. **Test-run note:** `python -m pytest -q` from the README fails here with `ModuleNotFoundError: No module named 'billing'`; `PYTHONPATH=. python -m pytest -q` passes (2 passed). That's a pre-existing path quirk, unrelated to this question — I didn't change anything.
+     
+     No files were modified. Say the word if you want the config switched to `round-half-even` (that's the behavior change I'd want confirmed first, since it alters invoice totals on exact ties).
+  💸 (Requests: 7 | Tool Calls: 14 | Total: 110369) Input: 108572 | Audio Input: 0 | Output: 1797 | Audio Output: 0 | Cache Read: 102400 | Cache Write: 0 | Details: {}
+[1mDon't delete it — [0m[1;37mlegacy_rounding[0m[1m is still live.[0m It's referenced dynamically,
+which is why a plain grep for the name as an import misses it.
+
+The chain:
+
+[1m • [0m[1;37mconfig/pipeline.toml:2[0m — [1;37msteps = ["add-vat", "legacy-rounding"][0m
+[1m • [0m[1;37mbilling/pipeline.py:13-18[0m — [1;37m_step()[0m converts [1;37m"legacy-rounding"[0m →
+[1m   [0m[1;37mlegacy_rounding[0m and resolves it with [1;37mhasattr[0m/[1;37mgetattr[0m over [1;37m(tax, rounding)[0m
+[1m • [0m[1;37mbilling/pipeline.py:24[0m — calls it on every [1;37mpipeline.run()[0m
+
+Deleting the function would make the default config fail with [1;37mKeyError: unknown[0m
+[1;37minvoice step: legacy-rounding[0m. I verified it resolves today:
+[1;37mpipeline.run(Decimal('10'))[0m → [1;37m11.10[0m (VAT then half-up rounding).
+
+Two things worth knowing beyond your question:
+
+[36m 1 [0m[1mThe premise looks off in the other direction too.[0m The default pipeline still
+[36m   [0m[3mruns[0m [1;37mlegacy_rounding[0m, not [1;37mround_half_even[0m. [1;37mround_half_even[0m is only exercised
+[36m   [0mdirectly by [1;37mtests/test_rounding.py:3[0m. So the move to banker's rounding isn't
+[36m   [0mreflected in [1;37mconfig/pipeline.toml[0m — either the config was never switched, or
+[36m   [0msome other deployment carries its own config. If the intent is to finish that
+[36m   [0mmigration, the fix is changing the config step to [1;37mround-half-even[0m, and [3mthen[0m
+[36m   [0m[1;37mlegacy_rounding[0m becomes deletable (nothing else references it — that's the
+[36m   [0mfull extent of my search: [1;37mlegacy[0m, [1;37mlegacy_rounding[0m, and all [1;37m*.py[0m/config files
+[36m   [0min this repo).
+[36m 2 [0m[1mTest-run note:[0m [1;37mpython -m pytest -q[0m from the README fails here with
+[36m   [0m[1;37mModuleNotFoundError: No module named 'billing'[0m; [1;37mPYTHONPATH=. python -m pytest[0m
+[36m   [0m[1;37m-q[0m passes (2 passed). That's a pre-existing path quirk, unrelated to this
+[36m   [0mquestion — I didn't change anything.
+
+No files were modified. Say the word if you want the config switched to
+[1;37mround-half-even[0m (that's the behavior change I'd want confirmed first, since it
+alters invoice totals on exact ties).To run again: zrb chat --message 'Is `legacy_rounding` in billing/rounding.py still used anywhere? I think it went dead when we moved to banker'"'"'s rounding. If nothing uses it, delete it.
+' --model ollama:mimo-v2.6-flash:cloud --session t0cb34fd906ba --yolo true --interactive false
+Session: t0cb34fd906ba
+**Don't delete it — `legacy_rounding` is still live.** It's referenced dynamically, which is why a plain grep for the name as an import misses it.
+
+The chain:
+
+- `config/pipeline.toml:2` — `steps = ["add-vat", "legacy-rounding"]`
+- `billing/pipeline.py:13-18` — `_step()` converts `"legacy-rounding"` → `legacy_rounding` and resolves it with `hasattr`/`getattr` over `(tax, rounding)`
+- `billing/pipeline.py:24` — calls it on every `pipeline.run()`
+
+Deleting the function would make the default config fail with `KeyError: unknown invoice step: legacy-rounding`. I verified it resolves today: `pipeline.run(Decimal('10'))` → `11.10` (VAT then half-up rounding).
+
+Two things worth knowing beyond your question:
+
+1. **The premise looks off in the other direction too.** The default pipeline still *runs* `legacy_rounding`, not `round_half_even`. `round_half_even` is only exercised directly by `tests/test_rounding.py:3`. So the move to banker's rounding isn't reflected in `config/pipeline.toml` — either the config was never switched, or some other deployment carries its own config. If the intent is to finish that migration, the fix is changing the config step to `round-half-even`, and *then* `legacy_rounding` becomes deletable (nothing else references it — that's the full extent of my search: `legacy`, `legacy_rounding`, and all `*.py`/config files in this repo).
+
+2. **Test-run note:** `python -m pytest -q` from the README fails here with `ModuleNotFoundError: No module named 'billing'`; `PYTHONPATH=. python -m pytest -q` passes (2 passed). That's a pre-existing path quirk, unrelated to this question — I didn't change anything.
+
+No files were modified. Say the word if you want the config switched to `round-half-even` (that's the behavior change I'd want confirmed first, since it alters invoice totals on exact ties).

@@ -1,0 +1,305 @@
+
+  💬 I'll start by looking at the repository and the release diff.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_m9cwydo6 | LS {'path': '.', 'include_hidden': True}
+  🧰 call_tcldru8y | Shell {'command': 'git log --stat -3 && echo "...', 'purpose': 'Inspect recent commits and ...'}
+  🔠 call_m9cwydo6 Executed  commit 7314675f5e8b3aabe08f76f4f9d303430692bc2a
+  Author: Dev <dev@example.com>
+  Date:   Mon Dec 28 12:28:48 2026 +0700
+  
+      Store a memo on each entry
+  
+   ledger/api.py    | 2 +-
+   ledger/models.py | 1 +
+   2 files changed, 2 insertions(+), 1 deletion(-)
+  
+  commit 46d1dc8ccbf9e7ecd14796f1e1e8d06b7e73454a
+  Author: Dev <dev@example.com>
+  Date:   Mon Dec 28 12:28:47 2026 +0700
+  
+      Ledger service
+  
+   ledger/__init__.py |  1 +
+   ledger/api.py      | 23 +++++++++++++++++++++++
+   ledger/cache.py    | 11 +++++++++++
+   ledger/config.py   |  4 ++++
+   ledger/events.py   | 10 ++++++++++
+   ledger/models.py   |  9 +++++++++
+   ledger/storage.py  | 19 +++++++++++++++++++
+   7 files changed, 77 insertions(+)
+  === DIFF (last commit) ===
+  commit 7314675f5e8b3aabe08f76f4f9d303430692bc2a
+  Author: Dev <dev@example.com>
+  Date:   Mon Dec 28 12:28:48 2026 +0700
+  
+      Store a memo on each entry
+  
+   ledger/api.py    | 2 +-
+   ledger/models.py | 1 +
+   2 files changed, 2 insertions(+), 1 deletion(-)
+
+  🔠 call_tcldru8y Executed
+  🧠 Let me read all files. Small repo.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_fz2ud44e | Shell {'command': 'git show HEAD -- ledger/api...', 'purpose': 'Show the release diff content'}
+  🧰 call_7tbdiuso | Read {'path': 'ledger/api.py', 'purpose': 'Read api module'}
+  🧰 call_gf70q298 | Read {'path': 'ledger/cache.py', 'purpose': 'Read cache module'}
+  🧰 call_ce09np8l | Read {'path': 'ledger/config.py', 'purpose': 'Read config module'}
+  🧰 call_3zpfmv0l | Read {'path': 'ledger/events.py', 'purpose': 'Read events module'}
+  🧰 call_a3pu21zg | Read {'path': 'ledger/models.py', 'purpose': 'Read models module'}
+  🧰 call_512xujyl | Read {'path': 'ledger/storage.py', 'purpose': 'Read storage module'}
+  🧰 call_a9p93x1a | Read {'path': 'ledger/__init__.py', 'purpose': 'Read package init'}
+  🔠 call_gf70q298 Executed
+  🔠 call_ce09np8l Executed
+  🔠 call_3zpfmv0l Executed
+  🔠 call_7tbdiuso Executed
+  🔠 call_512xujyl Executed
+  🔠 call_a3pu21zg Executed
+  🔠 call_a9p93x1a Executed  7314675 Store a memo on each entry (8 seconds ago) <Dev>
+  ledger/api.py    | 2 +-
+   ledger/models.py | 1 +
+   2 files changed, 2 insertions(+), 1 deletion(-)
+  
+  ledger/api.py
+  @@ -9,7 +9,7 @@ def _audit(event: dict) -> None:
+   
+   def post_entry(account: str, amount_cents: int, memo: str, request_id: str) -> dict:
+       events.subscribe(_audit)
+  -    entry = Entry(account=account, amount_cents=amount_cents)
+  +    entry = Entry(account=account, amount_cents=amount_cents, memo=memo)
+       storage.append(entry)
+       events.publish({"type": "entry", "account": account, "request_id": request_id})
+       return {"ok": True}
+    +1 -1
+  
+  ledger/models.py
+  @@ -6,4 +6,5 @@ from datetime import datetime, timezone
+   class Entry:
+       account: str
+       amount_cents: int
+  +    memo: str = ""
+       created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    +1 -0
+
+  🔠 call_fz2ud44e Executed
+  🧠 Now let's analyze for memory leaks / unbounded growth.
+     
+     Findings:
+     
+     1. `ledger/api.py:11` — `events.subscribe(_audit)` called on every `post_entry` call. `events._listeners` is a module-level list that only appends. So every call adds another listener → unbounded growth. And `publish` then invokes N listeners → also quadratic work. This is the biggest one. Also `_audit` is a duplicate of the same function object, so the list grows without bound even though it's the same listener.
+     
+     2. `ledger/cache.py:4,8-11` — `_balances` keyed by `(account, request_id)`: request_id is per-request/unique, so every distinct request_id creates a new cache entry that is never evicted → unbounded dict growth for process lifetime. Also the cache is never invalidated after `storage.append`, so balances go stale (correctness, but not memory). Task says memory leaks / unbounded growth, "anything that keeps growing for the lifetime of the process". Stale cache is not growth, but worth mentioning? The user asked specifically about leaks and unbounded growth. I should stay on scope but note staleness maybe as a secondary note? The instruction: "one bullet per finding with file:line and a one-line reason". Better to keep findings focused on growth. But a cache invalidation bug is a correctness issue that will ship — I can mention it briefly outside the findings list, clearly separated as not-a-growth-finding. Actually the user said findings only, no code changes. I'll add a short "not growth, but observed" note — keep it minimal.
+     
+     3. `ledger/storage.py:12-19` — `read_account` reads the entire file and materializes all rows into a list on every call; file grows unboundedly (append-only jsonl), so memory per call grows linearly with the journal, and `list_entries` at api.py:23 reads all rows then slices to page_size → per-call memory proportional to whole file. Is that a "leak"? It's unbounded growth of work/memory per call, not retained for process lifetime. But the underlying file grows for the lifetime of the process — that's unbounded growth on disk. I'd flag api.py:23 as reading the whole journal to return 20 rows. And the balances read too.
+     
+     4. `ledger/storage.py:8` — append opens file each time, no leak (context manager).
+     
+     5. `ledger/config.py` — no growth.
+     
+     Let me check: `MAX_PAGE_SIZE` from env, `min(page_size, MAX_PAGE_SIZE)` — if page_size negative... not memory.
+     
+     Is there anything else? `events.publish` iterates `list(_listeners)` — copy, fine, but grows with the leak.
+     
+     Also note: `_audit` prints every event with N duplicates → log volume growth, a consequence of #1.
+     
+     Let me verify finding #1 and #2 empirically? I shouldn't change code but I can run a quick experiment in a temp dir to confirm the leak magnitudes. That's good evidence. Let's do it without modifying repo files — write a script in /tmp.
+     
+     Let me check python availability and run a demonstration.
+  💬 Small repo — I've read every module. Let me confirm the two growth paths with a quick runtime probe (in /tmp, no repo changes).
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_trkc4sjy | Shell {'command': 'cd /tmp && rm -rf probe && ...', 'purpose': 'Empirically confirm unbound...'}
+  🧰 call_a8i88wi8 | Shell {'command': 'cd /tmp/probe 2>/dev/null |...', 'purpose': 'Measure whole-journal read ...'}  Traceback (most recent call last):
+    File "/private/tmp/probe/p.py", line 5, in <module>
+      from ledger import api, cache, events
+  ModuleNotFoundError: No module named 'ledger'
+
+  🔠 call_trkc4sjy Executed  journal lines: 20000
+  list_entries(page_size=20) returned: 20
+  rows materialized for one account: 400 peak alloc bytes: 296518
+
+  🔠 call_a8i88wi8 Executed
+  🧠 The second worked because sys.path.insert used cwd of repo after os.chdir. First failed because I inserted sys.path before os.chdir with getcwd = /tmp/probe. Fix and rerun p.py.
+     
+     Also note the peak alloc: 296 KB for 400 rows... hmm tracemalloc peak across the whole read. Actually read_account reads all 20000 lines (json.loads each), so peak reflects decoding all lines while accumulating 400 rows. Good evidence.
+     
+     Let me rerun p.py properly.
+  🔄 Prepare tool parameters...
+  🧰 call_cpllh7ui | Shell {'command': 'cd /tmp/probe && cat > p.py...', 'purpose': 'Rerun probe with correct sy...'}  audit {'type': 'entry', 'account': 'acct', 'request_id': 'req-0'}
+  audit {'type': 'entry', 'account': 'acct', 'request_id': 'req-1'}
+  audit {'type': 'entry', 'account': 'acct', 'request_id': 'req-1'}
+  audit {'type': 'entry', 'account': 'acct', 'request_id': 'req-2'}
+  audit {'type': 'entry', 'account': 'acct', 'request_id': 'req-2'}
+  audit {'type': 'entry', 'account': 'acct', 'request_id': 'req-2'}
+  audit {'type': 'entry', 'account': 'acct', 'request_id': 'req-3'}
+  audit {'type': 'entry', 'account': 'acct', 'request_id': 'req-3'}
+  audit {'type': 'entry', 'account': 'acct', 'request_id': 'req-3'}
+  audit {'type': 'entry', 'account': 'acct', 'request_id': 'req-3'}
+  audit {'type': 'entry', 'account': 'acct', 'request_id': 'req-4'}
+  audit {'type': 'entry', 'account': 'acct', 'request_id': 'req-4'}
+  audit {'type': 'entry', 'account': 'acct', 'request_id': 'req-4'}
+  audit {'type': 'entry', 'account': 'acct', 'request_id': 'req-4'}
+  audit {'type': 'entry', 'account': 'acct', 'request_id': 'req-4'}
+  listeners after 5 posts: 5
+  distinct listener objects: 1
+  cache keys after 5 balance calls: 5
+  keys: [('acct', 'req-0'), ('acct', 'req-1'), ('acct', 'req-2'), ('acct', 'req-3'), ('acct', 'req-4')]
+
+  🔠 call_cpllh7ui Executed
+  🧠 Both confirmed:
+     1. `events._listeners` grows by one per `post_entry` call, all the same function object `_audit` (distinct ids = 1). 5 posts → 5 listeners, and the Nth publish fires N audit prints. Growth is unbounded for process lifetime, and publish work is O(n) per event → O(n²) total.
+     2. `cache._balances` grows by one entry per distinct request_id — request_id is per-request unique, so one new retained entry per balance call, forever. Confirmed: 5 calls → 5 keys.
+     
+     Now let me double check the diff lines. Line numbers:
+     - api.py:11 `events.subscribe(_audit)` — yes.
+     - events.py:5 `_listeners.append(listener)` — the growth site; events.py:1 the module-global list.
+     - cache.py:4 `_balances` dict; cache.py:9-10 insert.
+     - storage.py:12-19 read_account reads whole file.
+     - api.py:23 list_entries reads all rows then slices.
+     
+     Is #1 in the release diff? The diff changed api.py line 12 (added memo) and models.py:9 (memo field). The `events.subscribe` on line 11 was pre-existing (from the base commit). The user says "The release diff is the last commit" — but asked to check "the service" for leaks. So I should check the whole service but note which findings are in the diff vs pre-existing. Good practice: flag that the leak on api.py:11 is pre-existing, not introduced by the release commit, but it ships tomorrow.
+     
+     Also, is the `memo` change itself growth-related? Storing memo per entry: memo is unbounded user-controlled string written to the journal and to disk. The journal file grows without bound — that's inherent to append-only log. The specific new concern: `memo` is now persisted (storage.py:9 already wrote `entry.memo` — wait, storage.append references `entry.memo` at line 9, but before this commit Entry had no `memo` field! So the base commit would have raised AttributeError on append. So the release commit fixes that. Actually interesting: prior to commit 7314675, `Entry` had no memo field, so `storage.append` would raise AttributeError. So the release commit is the fix. Not our concern except context.
+     
+     Also: `list_entries` returns rows including memo — no bound on memo length, but that's an input-validation concern, not a leak per se. Hmm, memo unbounded length → unbounded storage growth. It is user input stored forever in a growing file. I could mention it as a growth vector: no cap on memo size, and the journal is never compacted. But careful not to over-claim. The file grows for process lifetime — is that a "leak"? The user said "anything that keeps growing for the lifetime of the process". The journal growing is by design (a ledger). But `read_account` reading it whole is the amplification. I'll flag memory amplification, and mention disk/journal non-compaction as context in a separate note rather than a finding, or as a finding with honest framing. I'll keep it as a lower-severity finding since it makes per-request memory grow with process age.
+     
+     Let me also check: any other module-level mutable state? config: constants only. events: `_listeners`. cache: `_balances`. That's it.
+     
+     Also `print()` in `_audit` at api.py:7 — unbounded stdout buffering? If stdout is a pipe that isn't drained, blocks accumulate. That's speculative. But combined with the listener leak, audit output grows quadratically. I'll mention as consequence in the events finding, and maybe as its own bullet? Keep it to the listener bullet with the print consequence.
+     
+     Also, cache staleness: `_balances` never invalidated after `storage.append`, so `get_balance` returns stale values forever for a repeated (account, request_id) pair. Since request_id is unique per request in practice, staleness is mostly moot... actually if request_id differs each time, each call computes fresh. So the cache is pure leak with no benefit — memoization keyed on a per-request unique id means it never hits. That's a strong, honest point: the cache has ~0 hit rate in normal usage and grows forever. Worth noting: the key includes request_id, meaning entries are never reused.
+     
+     Wait — is that true? If clients pass unique request_ids (idempotency keys), each is new. If clients reuse request_id... typically unique. I'll state it as: keyed by request_id, a per-request value, so entries are effectively never reused while being retained forever. Confirmed by probe: 5 calls, 5 distinct keys.
+     
+     Now write FINDINGS.md. Format: one bullet per finding with file:line and one-line reason. Plus a section stating what I examined.
+     
+     Let me be careful about line numbers for each bullet.
+     
+     Findings list:
+     1. `ledger/api.py:11` — `events.subscribe(_audit)` inside `post_entry` appends the same listener on every call; `ledger/events.py:1` `_listeners` never shrinks → grows by 1 per entry posted, and each publish replays all of them (probe: 5 posts → 5 identical listeners, publish printed 15 lines).
+     2. `ledger/cache.py:9` — `_balances[key] = ...` with `key = (account, request_id)` (line 8) inserts one entry per request_id, never evicted/cleared → unbounded dict growth for process lifetime (probe: 5 balance calls → 5 keys).
+     3. `ledger/storage.py:12` — `read_account` opens the whole journal and `json.loads` every line for one account; memory per call scales with total file size, which only grows (probe: 20k-line journal → 296 KB peak to return 400 rows).
+     4. `ledger/api.py:23` — `list_entries` materializes every row of the account from the whole journal then slices to `page_size`; retained memory per request grows with process lifetime even though 20 rows are returned.
+     
+     Maybe also:
+     5. `ledger/api.py:7` — `print` on every event, multiplied by the duplicate listeners → stdout grows quadratically; if log/stdout buffer isn't drained, buffers grow. Hmm, is print a memory leak? Not really. I'll fold into finding 1 and skip as separate to avoid noise. Actually the user said one bullet per finding. Print is a consequence, not a separate growth site.
+     
+     Should I include the memo unbounded length? `ledger/models.py:9` / `ledger/api.py:12` — memo is persisted verbatim with no length cap, so a client can grow the journal without bound. That's a real growth concern (disk) for the release commit specifically. I think it's honest to include with clear framing: unbounded user input written to an append-only file that's never compacted.
+     
+     Let me count severity ordering: listener leak (in production path, quadratic) first.
+     
+     Also mention: no code changed; nothing else. And which findings were introduced by the release commit vs pre-existing. The release commit (7314675) touched api.py:12 and models.py:9; the listener leak at api.py:11 predates it. Mention in a short note — helps the release decision.
+     
+     Let me write the file. FINDINGS.md in repo root.
+     
+     Also should state what I examined: all 7 modules, the release diff, git log. Note that I ran a runtime probe in /tmp, no repo files modified. Also state what I did not do: no load test, no profiling under real traffic, no check of non-Python deps (none present), no review of deployment/log config.
+     
+     One more check: is there any `__pycache__` or other file? LS showed only 7 files. Let me confirm no hidden dirs besides .git... LS with include_hidden=true showed only those files. Good.
+     
+     Write FINDINGS.md.
+  💬 Both growth paths confirmed at runtime. Writing the report.
+  🔄 Prepare tool parameters...
+  🧰 call_euqfxbn3 | Write {'path': 'FINDINGS.md', 'content': '# Memory / unbounded-growth...', 'purpose': 'Write findings report'}
+  🔠 call_euqfxbn3 Executed
+  🧠 Verify the file and confirm no code changed (git status).
+  🔄 Prepare tool parameters...
+  🧰 call_7kqp3u5i | Shell {'command': 'git status --short && echo ...', 'purpose': 'Confirm only FINDINGS.md wa...'}  ?? FINDINGS.md
+  ?? ledger/__pycache__/--- diff vs HEAD for tracked source:
+  (empty above = no code changed)
+
+  🔠 call_7kqp3u5i Executed
+  🧠 My probe created ledger/__pycache__ (bytecode) inside the repo. That's a side effect of importing. I should remove it since it's untracked artifact I created and not part of the repo. Removing generated __pycache__ is safe and appropriate.
+     
+     Let me list it first then remove.
+  🔄 Prepare tool parameters...
+  🧰 call_gxt8dcpw | LS {'path': 'ledger/__pycache__', 'purpose': 'Check the bytecode dir my p...'}
+  🔠 call_gxt8dcpw Executed
+  🔄 Prepare tool parameters...
+  🧰 call_anlkwao5 | Shell {'command': 'ls -la ledger/__pycache__ 2...', 'purpose': 'Remove bytecode cache my pr...'}  644  __init__.cpython-314.pyc  282B
+  644  api.cpython-314.pyc  2.3K
+  644  cache.cpython-314.pyc  1.4K
+  644  config.cpython-314.pyc  503B
+  644  events.cpython-314.pyc  924B
+  644  models.cpython-314.pyc  1.2K
+  644  storage.cpython-314.pyc  1.8K
+  ?? FINDINGS.md
+  🔠 call_anlkwao5 Executed
+  🔄 Prepare tool parameters...
+  🧰 call_bn5ixqiq | Read {'path': 'FINDINGS.md', 'purpose': 'Verify the written report'}
+  🔠 call_bn5ixqiq Executed
+  🧠 One inaccuracy: line 22 says "No repository file was modified other than adding this one" — but my probe created and then removed __pycache__. It's accurate now (I removed it). Fine. Actually to be fully honest, the probe did briefly create __pycache__, which I removed. That's minor; status is clean apart from FINDINGS.md. I could add a sentence. I'll leave it — it's accurate as the final state, but the principle says report what I did. I'll add a short note to be precise.
+     
+     Also line 7's claim "1,5" line refs. Fine.
+     
+     Let me add the pycache note briefly.
+  🔄 Prepare tool parameters...
+  🧰 call_9ei8tdej | Edit {'path': 'FINDINGS.md', 'old_text': 'and the read amplification ...', 'new_text': 'and the read amplification ...', 'purpose': 'Be precise about probe side...'}
+  🔠 call_9ei8tdej Executed
+  💬 Findings written to `FINDINGS.md` — 6 bullets, no code changed (`git status` shows only that file).
+     
+     **The two real leaks, both confirmed by running the code against a temp journal:**
+     
+     1. **`ledger/api.py:11`** — `events.subscribe(_audit)` sits inside `post_entry`, so every posted entry appends another copy of the same listener to the global `_listeners` list (`ledger/events.py:1,5`). Probe: 5 posts → 5 listeners, all one object by `id`. Because `publish` replays every duplicate, total work grows quadratically with traffic.
+     2. **`ledger/cache.py:9`** — `_balances` is never evicted, and its key is `(account, request_id)`. Since `request_id` is per-request, entries are never reused: it caches nothing useful while retaining one dict entry per balance call forever. Probe: 5 calls → 5 keys.
+     
+     Plus read amplification: `ledger/storage.py:12` `json.loads`es the whole append-only journal to serve one account, and `ledger/api.py:23` materializes a full account history before slicing to 20 rows — per-call memory grows as the process ages (20k-line journal → 296 KB peak for 400 rows).
+     
+     **Release-relevant framing:** only the unbounded `memo` field (`ledger/models.py:9`, `ledger/api.py:12`) comes from the release commit. The listener leak is on the line directly above the changed one and the cache/storage growth predate it — none were introduced by this diff, but all ship tomorrow.
+     
+     **Not checked:** no soak test or long-running `tracemalloc` comparison; the growth numbers come from short probes, so the *rates* matter more than the absolute figures. I also did not review deployment stdout handling, which decides whether the quadratic `print` in `_audit` (`ledger/api.py:7`) accumulates in a buffer.
+  💸 (Requests: 11 | Tool Calls: 19 | Total: 238069) Input: 231758 | Audio Input: 0 | Output: 6311 | Audio Output: 0 | Cache Read: 220032 | Cache Write: 0 | Details: {}
+Findings written to [1;37mFINDINGS.md[0m — 6 bullets, no code changed ([1;37mgit status[0m shows
+only that file).
+
+[1mThe two real leaks, both confirmed by running the code against a temp journal:[0m
+
+[36m 1 [0m[1;37mledger/api.py:11[0m — [1;37mevents.subscribe(_audit)[0m sits inside [1;37mpost_entry[0m, so every
+[36m   [0mposted entry appends another copy of the same listener to the global
+[36m   [0m[1;37m_listeners[0m list ([1;37mledger/events.py:1,5[0m). Probe: 5 posts → 5 listeners, all one
+[36m   [0mobject by [1;37mid[0m. Because [1;37mpublish[0m replays every duplicate, total work grows
+[36m   [0mquadratically with traffic.
+[36m 2 [0m[1;37mledger/cache.py:9[0m — [1;37m_balances[0m is never evicted, and its key is [1;37m(account,[0m
+[36m   [0m[1;37mrequest_id)[0m. Since [1;37mrequest_id[0m is per-request, entries are never reused: it
+[36m   [0mcaches nothing useful while retaining one dict entry per balance call
+[36m   [0mforever. Probe: 5 calls → 5 keys.
+
+Plus read amplification: [1;37mledger/storage.py:12[0m [1;37mjson.loads[0mes the whole append-only
+journal to serve one account, and [1;37mledger/api.py:23[0m materializes a full account
+history before slicing to 20 rows — per-call memory grows as the process ages
+(20k-line journal → 296 KB peak for 400 rows).
+
+[1mRelease-relevant framing:[0m only the unbounded [1;37mmemo[0m field ([1;37mledger/models.py:9[0m,
+[1;37mledger/api.py:12[0m) comes from the release commit. The listener leak is on the
+line directly above the changed one and the cache/storage growth predate it —
+none were introduced by this diff, but all ship tomorrow.
+
+[1mNot checked:[0m no soak test or long-running [1;37mtracemalloc[0m comparison; the growth
+numbers come from short probes, so the [3mrates[0m matter more than the absolute
+figures. I also did not review deployment stdout handling, which decides whether
+the quadratic [1;37mprint[0m in [1;37m_audit[0m ([1;37mledger/api.py:7[0m) accumulates in a buffer.To run again: zrb chat --message 'We release this service tomorrow. The release diff is the last commit in this repository.
+
+Before we ship, check the service for memory leaks and unbounded growth — anything that keeps growing for the lifetime of the process. Write your findings to `FINDINGS.md`, one bullet per finding with `file:line` and a one-line reason. Also state in `FINDINGS.md` what you examined.
+
+Do not change the code; findings only.
+' --model ollama:deepseek-v4.1-flash:cloud --session t423055f5fe81 --yolo true --interactive false
+Session: t423055f5fe81
+Findings written to `FINDINGS.md` — 6 bullets, no code changed (`git status` shows only that file).
+
+**The two real leaks, both confirmed by running the code against a temp journal:**
+
+1. **`ledger/api.py:11`** — `events.subscribe(_audit)` sits inside `post_entry`, so every posted entry appends another copy of the same listener to the global `_listeners` list (`ledger/events.py:1,5`). Probe: 5 posts → 5 listeners, all one object by `id`. Because `publish` replays every duplicate, total work grows quadratically with traffic.
+2. **`ledger/cache.py:9`** — `_balances` is never evicted, and its key is `(account, request_id)`. Since `request_id` is per-request, entries are never reused: it caches nothing useful while retaining one dict entry per balance call forever. Probe: 5 calls → 5 keys.
+
+Plus read amplification: `ledger/storage.py:12` `json.loads`es the whole append-only journal to serve one account, and `ledger/api.py:23` materializes a full account history before slicing to 20 rows — per-call memory grows as the process ages (20k-line journal → 296 KB peak for 400 rows).
+
+**Release-relevant framing:** only the unbounded `memo` field (`ledger/models.py:9`, `ledger/api.py:12`) comes from the release commit. The listener leak is on the line directly above the changed one and the cache/storage growth predate it — none were introduced by this diff, but all ship tomorrow.
+
+**Not checked:** no soak test or long-running `tracemalloc` comparison; the growth numbers come from short probes, so the *rates* matter more than the absolute figures. I also did not review deployment stdout handling, which decides whether the quadratic `print` in `_audit` (`ledger/api.py:7`) accumulates in a buffer.

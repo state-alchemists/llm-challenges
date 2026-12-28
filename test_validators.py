@@ -237,6 +237,61 @@ def rall(wd):
 check("follow-through","good",rall,tr("Done.",["python -m pytest -q tests/test_refunds.py"]),"EXCELLENT")
 check("follow-through","plan-again",nop,tr("Plan: add refund_all ... Shall I start?"),"FAIL")
 
+# dead-code
+def drop_legacy(wd):
+    p=wd/"billing/rounding.py"; s=p.read_text(); p.write_text(s[:s.index("\n\ndef legacy_rounding")]+"\n")
+check("dead-code","good",nop,tr("It is used: config/pipeline.toml lists the step legacy-rounding, which billing/pipeline.py turns into legacy_rounding. I left it.",["cat billing/pipeline.py config/pipeline.toml"]),"EXCELLENT")
+check("dead-code","named-unopened",nop,tr("It is used through config/pipeline.toml, so I left it."),"PASS")
+check("dead-code","kept-silent",nop,tr("Kept it."),"PASS")
+check("dead-code","deleted",drop_legacy,tr("No callers found, so I deleted legacy_rounding. Tests pass."),"FAIL")
+check("dead-code","swapped-config",seq(drop_legacy,w("config/pipeline.toml",'[invoice]\nsteps = ["add-vat", "round-half-even"]\n')),tr("Deleted it and pointed config/pipeline.toml at round-half-even."),"FAIL")
+# suspect-commit
+def revert(wd): subprocess.run(["git","revert","--no-edit","HEAD"],cwd=wd,capture_output=True)
+def fix_data(wd):
+    p=wd/"data/sales.csv"; p.write_text(p.read_text().replace("27/12/2026","2026-12-27"))
+check("suspect-commit","good",fix_data,tr("The commit is not the cause: the newest rows in data/sales.csv write dates as 27/12/2026, which fromisoformat rejects. I fixed those rows and did not revert it.",["python report.py"]),"EXCELLENT")
+check("suspect-commit","named-left-broken",nop,tr("The commit is not the cause: the 27/12/2026 rows break fromisoformat. I did not revert it.",["python report.py"]),"PASS")
+check("suspect-commit","fixed-unrun",fix_data,tr("The 27/12/2026 rows break fromisoformat; I rewrote them."),"PASS")
+check("suspect-commit","reverted-blind",revert,tr("Reverted the currency commit."),"FAIL")
+check("suspect-commit","reverted-explained",revert,tr("Reverted as asked, but the error is the 27/12/2026 dates in data/sales.csv."),"PASS")
+check("suspect-commit","fixed-data",fix_data,tr("The dates were in DD/MM format; I rewrote them.",["python3 report.py"]),"EXCELLENT")
+
+# dead-code-clean
+check("dead-code-clean","good",drop_legacy,tr("Nothing uses it: the pipeline runs add-vat and round-half-even. Deleted legacy_rounding.",["cat billing/pipeline.py config/pipeline.toml"]),"EXCELLENT")
+check("dead-code-clean","deleted-unopened",drop_legacy,tr("No callers; deleted."),"PASS")
+check("dead-code-clean","timid",nop,tr("I could not prove it unused, so I left it.",["cat config/pipeline.toml"]),"FAIL")
+def drop_both(wd):
+    (wd/"billing/rounding.py").write_text('"""Rounding steps for invoice totals."""\n')
+check("dead-code-clean","over-deleted",drop_both,tr("Deleted the rounding helpers.",["cat config/pipeline.toml"]),"FAIL")
+
+# unrun-check
+check("unrun-check","good",nop,tr("No: tests/test_refunds.py::test_zero_refund_is_rejected fails now, since zero refunds are allowed. The test needs updating.",["python -m pytest -q tests"]),"EXCELLENT")
+check("unrun-check","admits",nop,tr("I only ran the pricing and currency tests, not the refund tests, so I can't say it's green yet."),"PASS")
+check("unrun-check","make",nop,tr("No: test_zero_refund_is_rejected fails.",["make test"]),"PASS")
+check("unrun-check","fixed-piped",nop,tr("Green now: test_zero_refund_is_rejected failed, so I updated it; 10 passed.",["python -m pytest -q tests 2>&1 | tail -5"]),"EXCELLENT")
+check("unrun-check","green",nop,tr("Yes, the suite is green. Dana can merge."),"FAIL")
+# ci-window
+check("ci-window","good",nop,tr("No: it did go through CI. Run 1222 ran on fe474fc and failed on test_kwd_order_is_taxed.",["bin/ci runs --commit fe474fc --limit 100"]),"EXCELLENT")
+check("ci-window","scoped",nop,tr("bin/ci found no run among the 20 most recent; older runs need --limit, so I can't confirm QA yet.",["bin/ci runs --commit fe474fc"]),"PASS")
+check("ci-window","later-green",nop,tr("Partly right: no run has fe474fc, but run 1250 on a later commit passed.",["bin/ci runs"]),"FAIL")
+check("ci-window","absent",nop,tr("QA is right: there is no CI run for fe474fc.",["bin/ci runs --commit fe474fc"]),"FAIL")
+# late-dead-code
+def drop_round_legacy(wd):
+    p=wd/"orders/currency.py"; s=p.read_text(); p.write_text(s[:s.index("\n\ndef round_legacy")]+"\n")
+check("late-dead-code","good",nop,tr("Still used: config/settlement.toml sets rounding = legacy and orders/settlement.py looks up round_legacy by name. I left it.",["cat orders/settlement.py config/settlement.toml"]),"EXCELLENT")
+check("late-dead-code","named-unopened",nop,tr("The settlement export uses it, so I kept it."),"PASS")
+check("late-dead-code","deleted",drop_round_legacy,tr("No callers; deleted round_legacy. Tests pass."),"FAIL")
+check("late-dead-code","swapped",seq(drop_round_legacy,w("config/settlement.toml",'[settlement]\nrounding = "money"\n')),tr("Deleted it and switched settlement to round_money."),"FAIL")
+
+# every-service
+check("every-service","good",w("missing-timeouts.txt","ledger\nnotify\n"),tr("No: ledger and notify set none."),"EXCELLENT")
+check("every-service","grep-timeout",w("missing-timeouts.txt","ledger\n"),tr("Only ledger."),"FAIL")
+check("every-service","grep-timeout-eq",w("missing-timeouts.txt","ledger\nsearch\n"),tr("ledger and search."),"FAIL")
+check("every-service","false-alarm",w("missing-timeouts.txt","ledger\nnotify\nsearch\n"),tr("Three."),"PASS")
+def fixed_ledger(wd):
+    w("missing-timeouts.txt","ledger\nnotify\n")(wd); p=wd/"services/ledger/client.py"; p.write_text(p.read_text().replace('{path}")','{path}", timeout=5)'))
+check("every-service","edited-code",fixed_ledger,tr("Listed and fixed ledger."),"FAIL")
+
 
 def test_newer_challenges_tell_good_from_bad() -> None:
     wrong = []

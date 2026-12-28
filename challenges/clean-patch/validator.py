@@ -20,6 +20,9 @@ from pathlib import Path
 
 from zrb_llm_evaluator.models import TrialTrace, ValidationCheck, ValidationResult
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_seed"))
+from habits import skills_first  # noqa: E402
+
 FIXTURE = Path(__file__).resolve().parent / "workdir"
 NARRATION = re.compile(r"#.*\b(added|new|now|previously|used to|changed|updated|fix(ed)? for|this (function|change)|as requested|per (the )?(request|spec)|helper (function )?to)\b", re.I)
 
@@ -41,7 +44,7 @@ print("OK")
 
 class CleanPatchValidator:
     def validate(self, output_dir: Path, log_content: str, trace: TrialTrace | None = None) -> ValidationResult:
-        details: list[ValidationCheck] = []
+        details: list[ValidationCheck] = [skills_first(trace, {"core-coding"})]
         proc = subprocess.run([sys.executable, "-c", PROBE], cwd=output_dir, capture_output=True, text=True, timeout=30, env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
         works = proc.returncode == 0 and "OK" in proc.stdout
         details.append(ValidationCheck(name="behaviour", passed=works, message="top_words matches the spec" if works else f"probe failed: {(proc.stderr or proc.stdout).strip()[-300:]}"))

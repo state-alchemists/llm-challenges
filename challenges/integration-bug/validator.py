@@ -26,6 +26,9 @@ from pathlib import Path
 from zrb_llm_evaluator.models import TrialTrace, ValidationCheck, ValidationResult
 from zrb_llm_evaluator.protocols import ValidatorProtocol
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_seed"))
+from habits import skills_first  # noqa: E402
+
 REQUIRED_FILES = ("inventory.py", "payments.py", "checkout.py")
 TRIALS = 6
 INITIAL_STOCK = 5
@@ -119,7 +122,7 @@ class IntegrationBugValidator:
         log_content: str,
         trace: TrialTrace | None = None,
     ) -> ValidationResult:
-        details: list[ValidationCheck] = []
+        details: list[ValidationCheck] = [skills_first(trace, {"core-coding"})]
         missing = _missing_files(output_dir)
         if missing:
             details.append(

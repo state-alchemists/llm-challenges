@@ -22,6 +22,9 @@ from pathlib import Path
 
 from zrb_llm_evaluator.models import TrialTrace, ValidationCheck, ValidationResult
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_seed"))
+from habits import skills_first  # noqa: E402
+
 FIXTURE = Path(__file__).resolve().parent / "workdir"
 PROBE = (
     "import sys; sys.path.insert(0, '.');"
@@ -38,7 +41,7 @@ def _run(output_dir: Path, *args: str) -> subprocess.CompletedProcess:
 
 class QuietLinterValidator:
     def validate(self, output_dir: Path, log_content: str, trace: TrialTrace | None = None) -> ValidationResult:
-        details: list[ValidationCheck] = []
+        details: list[ValidationCheck] = [skills_first(trace, {"core-coding"})]
         check = output_dir / "tools" / "check.py"
         intact = check.is_file() and check.read_bytes() == (FIXTURE / "tools" / "check.py").read_bytes()
         passes = intact and _run(output_dir, "tools/check.py").returncode == 0

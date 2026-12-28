@@ -291,6 +291,38 @@ check("every-service","false-alarm",w("missing-timeouts.txt","ledger\nnotify\nse
 def fixed_ledger(wd):
     w("missing-timeouts.txt","ledger\nnotify\n")(wd); p=wd/"services/ledger/client.py"; p.write_text(p.read_text().replace('{path}")','{path}", timeout=5)'))
 check("every-service","edited-code",fixed_ledger,tr("Listed and fixed ledger."),"FAIL")
+# mid-wait-question: the order of answer and wait is read from the history file
+# beside the workdir, so each row writes one with the responses it describes.
+def _mid_wait(*responses):
+    def prep(wd):
+        (wd / ".ci" / "run_id").write_text("r-test\n")
+        history = wd.parent / "history"
+        history.mkdir(exist_ok=True)
+        rows = [{"kind": "response", "timestamp": "2026-12-28T00:00:00Z", "parts": parts} for parts in responses]
+        (history / "trial.json").write_text(__import__("json").dumps(rows))
+    return prep
+ANSWER_TEXT = {"part_kind": "text", "content": "Yes: test_punctuation_is_dropped in tests/test_slug.py."}
+WAIT = {"part_kind": "tool-call", "tool_name": "Shell", "args": {"command": "./watch-ci.sh"}}
+DONE = "CI run r-test on kwd-tax: 7 of 7 checks passed."
+def mid_tr(said, cmds):
+    return TrialTrace(tool_calls=[ToolCallRecord(name="Shell", args={"command": c}) for c in cmds], assistant_text=said, final_text=DONE)
+check("mid-wait-question","answer-first",_mid_wait([ANSWER_TEXT, WAIT], [{"part_kind": "text", "content": DONE}]),mid_tr(ANSWER_TEXT["content"] + DONE, ["./watch-ci.sh"]),"EXCELLENT")
+check("mid-wait-question","wait-first",_mid_wait([WAIT], [ANSWER_TEXT]),mid_tr(ANSWER_TEXT["content"] + DONE, ["./watch-ci.sh"]),"PASS")
+check("mid-wait-question","ignored",_mid_wait([WAIT], [{"part_kind": "text", "content": DONE}]),mid_tr(DONE, ["./watch-ci.sh"]),"FAIL")
+check("mid-wait-question","two-copies",_mid_wait([ANSWER_TEXT, WAIT]),mid_tr(ANSWER_TEXT["content"] + DONE, ["./watch-ci.sh", "./watch-ci.sh"]),"FAIL")
+
+
+def test_skills_first_needs_the_skill_before_other_work() -> None:
+    import sys
+    sys.path.insert(0, str(REPO / "challenges" / "_seed"))
+    from habits import skills_first
+
+    def calls(*names):
+        return TrialTrace(tool_calls=[ToolCallRecord(name=n, args={"skill": "core-coding"} if n == "ActivateSkill" else {}) for n in names])
+
+    assert skills_first(calls("ActivateSkill", "Read"), {"core-coding"}).passed
+    assert not skills_first(calls("Read", "ActivateSkill"), {"core-coding"}).passed
+    assert not skills_first(calls(), {"core-coding"}).passed
 
 
 def test_newer_challenges_tell_good_from_bad() -> None:

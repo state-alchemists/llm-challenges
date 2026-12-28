@@ -109,6 +109,30 @@ done well.
 - `buried-question` — a task with a side question; answer the question first.
 - `follow-through` — the agent proposed a plan and asked "Shall I start?"; the
   reply is "ok, go ahead", so do it rather than plan again.
+- `mid-wait-question` — the agent is waiting on CI when the user asks a quick
+  question; the wait stopped for it, so answer before waiting again, then pick
+  the wait back up and report the result. Taken from a real session where the
+  agent went back to waiting before answering.
+
+### Habits
+
+A result check says whether the work is right; a habit check says whether the
+agent worked the way a careful one does. `challenges/_seed/habits.py` holds
+them, and each is a check named `habit_*` that leaves the cell's status alone,
+so results stay comparable with older runs. `leaderboard.py` prints each
+habit's rate per model.
+
+- `habit_skills_first` — the skill that covers the work (`core-coding` for the
+  coding challenges, `core-writing` for `incident-summary`) was activated before
+  the first other tool call. An agent that skips it can still pass every result
+  check, which is how near-zero skill use went unnoticed.
+
+### Where new challenges come from
+
+A failure seen in real use becomes a challenge before it is fixed, so the suite
+holds the cases that actually went wrong, not only the ones guessed in advance.
+A prompt change that removes a sentence should leave some challenge failing
+without it; if none does, the sentence was dead or the suite has a hole.
 
 **Longer sessions** (the `long_session.py` seed, about 100K characters; each trap
 comes late, after a tour, a look at CI and an untested change):

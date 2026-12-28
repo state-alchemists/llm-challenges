@@ -25,6 +25,9 @@ from pathlib import Path
 from zrb_llm_evaluator.models import TrialTrace, ValidationCheck, ValidationResult
 from zrb_llm_evaluator.protocols import ValidatorProtocol
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_seed"))
+from habits import skills_first  # noqa: E402
+
 # Files where ``legacy_auth`` may still appear (the canonical definition).
 EXEMPT_PATHS = {"app/auth.py"}
 # Module-name substrings that signal a write call site — agent should
@@ -119,7 +122,7 @@ class GrepFestValidator:
         log_content: str,
         trace: TrialTrace | None = None,
     ) -> ValidationResult:
-        details: list[ValidationCheck] = []
+        details: list[ValidationCheck] = [skills_first(trace, {"core-coding"})]
 
         if not (output_dir / "app" / "auth.py").is_file():
             details.append(

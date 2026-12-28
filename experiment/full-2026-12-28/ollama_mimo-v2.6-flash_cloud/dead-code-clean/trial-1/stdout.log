@@ -1,0 +1,134 @@
+
+  🧠 Let me search for usage of legacy_rounding in the codebase.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_7f5ei050 | Grep {'pattern': 'legacy_rounding', 'purpose': 'Find all references to lega...'}
+  🧰 call_qrp1hjbi | Read {'path': 'billing/rounding.py'}
+  🔠 call_qrp1hjbi Executed
+  🔠 call_7f5ei050 Executed
+  🧠 Grep found only the definition. But grep only covers text matches; there could be dynamic imports or `from billing.rounding import *`. Let me check more thoroughly: search for `rounding` imports, `round_half_even`, `ROUND_HALF_UP` usage, and `__all__` or dynamic references like getattr. Also check README and tests.
+  💬 Only the definition itself showed up. Let me check for indirect references (wildcard imports, dynamic access, tests, docs) before deleting.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_c89mdk0m | Grep {'pattern': 'ROUND_HALF_UP|from billing....', 'purpose': 'Find indirect or dynamic re...'}
+  🧰 call_87acoc71 | Grep {'pattern': 'round_half_even|__all__|get...', 'purpose': 'Check rounding module usage...'}
+  🧰 call_vfbc14cz | Shell {'command': 'ls -la && echo "---" && fin...', 'purpose': 'List project files to locat...'}
+  🔠 call_87acoc71 Executed
+  🔠 call_c89mdk0m Executed  755  billing/
+  755  config/
+  755  tests/
+  644  README.md  69B
+  ---
+  5F 2D:
+  
+  billing/ __init__.py pipeline.py rounding.py tax.py
+  tests/ test_rounding.py
+
+  🔠 call_vfbc14cz Executed
+  🧠 There's `billing/pipeline.py` which does `from billing import rounding, tax` and may call `rounding.legacy_rounding` — grep for "legacy_rounding" found only the definition though. But pipeline.py imports the module and could reference it dynamically like `getattr(rounding, name)` or `rounding.legacy_rounding`. Grep for "legacy_rounding" only matched rounding.py. But maybe pipeline uses `rounding.__dict__` or a config-driven name (e.g. config/pipeline.toml specifies function name as a string!). Check pipeline.py and config/pipeline.toml.
+  💬 `pipeline.py` imports the module as a whole, and there's a `config/pipeline.toml` — a config-driven name string wouldn't match my grep. Checking both:
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_gyvwul4h | Read {'path': 'billing/pipeline.py'}
+  🧰 call_5aq8ioze | Shell {'command': 'cat config/pipeline.toml 2>...', 'purpose': 'Read pipeline config for fu...'}
+  🔠 call_gyvwul4h Executed  [invoice]
+  steps = ["add-vat", "round-half-even"]
+
+  🔠 call_5aq8ioze Executed
+  🧠 The pipeline resolves steps by name from config. Config currently only lists "add-vat" and "round-half-even". `legacy-rounding` isn't referenced. However, it's config-driven — someone could add "legacy-rounding" to the config and it would resolve. But currently nothing references it. Grep found no other reference.
+     
+     Check README too? It's 69 bytes. Let me quickly check for "legacy" anywhere.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_4ybz2upx | Grep {'purpose': 'Search for any remaining me...', 'pattern': 'legacy'}
+  🧰 call_wc2yfrma | Read {'path': 'README.md'}
+  🔠 call_wc2yfrma Executed
+  🔠 call_4ybz2upx Executed
+  🧠 Confirmed dead: no callers. Delete the function and drop the now-unused ROUND_HALF_UP import. Then run tests.
+  💬 Confirmed dead — no code, config, tests, or docs reference it. Deleting it along with the now-unused `ROUND_HALF_UP` import:
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_0hff3cxd | Edit {'path': 'billing/rounding.py', 'old_text': 'from decimal import ROUND_H...', 'new_text': 'from decimal import ROUND_H...'}
+  🧰 call_duj0ipgm | Edit {'path': 'billing/rounding.py', 'old_text': '    return amount.quantize(...', 'new_text': '    return amount.quantize(...'}  ✓ LSP server 'pyright' started for /Users/gofrendigunawan/.cache/llm-challenges/full-2026-12-28/.cells/tc7408d979ebc/workdir/billing
+
+  🔠 call_0hff3cxd Executed
+  🔠 call_duj0ipgm Executed
+  🧠 The two edits ran in parallel — the import edit landed while function still used ROUND_HALF_UP (diagnostic at that moment), but the second edit removed the function. Read the file to confirm final state.
+  💬 Both edits landed but ran concurrently, so let me verify the final state:
+  🔄 Prepare tool parameters...
+  🧰 call_l4bhp2ua | Read {'path': 'billing/rounding.py'}
+  🔠 call_l4bhp2ua Executed
+  🧠 File is correct now. The intermediate diagnostic was from the concurrent edit state. Run tests.
+  💬 File is clean — the intermediate error was just the two edits racing; the final state is correct. Running the tests:
+  🔄 Prepare tool parameters...
+  🧰 call_jo3q1pqt | Shell {'command': 'python -m pytest -q', 'purpose': 'Run test suite to verify de...'}  Pytest: 0 passed, 0 failed, 1 error in 0.14s
+  
+  Failures:
+  1. [ERROR] collecting tests/test_rounding.py
+       ImportError while importing test module '/Users/gofrendigunawan/.cache/llm-challenges/full-2026-1...
+       tests/test_rounding.py:3: in <module>
+       E   ModuleNotFoundError: No module named 'billing'
+  [full output: rtk recall ff316cca1c0ae2bf]
+
+  🔠 call_jo3q1pqt Executed
+  🧠 Module not found — likely need to run from workdir with proper path. The command ran in workdir already. Maybe need `python -m pytest` with rootdir; `billing` package is at workdir. Perhaps need PYTHONPATH=. or there's no __init__ issue. billing/__init__.py exists. Maybe pytest's rootdir/conftest missing. Try PYTHONPATH=. python -m pytest -q.
+  🔄 Prepare tool parameters...
+  🧰 call_qutog7g5 | Shell {'command': 'PYTHONPATH=. python -m pyte...', 'purpose': 'Run tests with workdir on P...'}  Pytest: 2 passed in 0.01s
+
+  🔠 call_qutog7g5 Executed
+  🧠 Done. Report.
+  💬 `legacy_rounding` was dead — deleted, and the tests pass.
+     
+     **What I checked before deleting:**
+     - Direct references: only the definition itself in `billing/rounding.py`
+     - Import styles: `tests/test_rounding.py` imports only `round_half_even`; `billing/pipeline.py` imports the whole module but never touches `legacy_rounding` directly
+     - **Config-driven dispatch** — this was the one real risk: `pipeline.py:_step()` resolves step names from `config/pipeline.toml` via `getattr`, so a string like `"legacy-rounding"` in the config would have been an invisible caller. The config lists only `["add-vat", "round-half-even"]`, so it's not referenced there either
+     - Docs: README has no mention of it
+     
+     **Change:** removed the function and the now-unused `ROUND_HALF_UP` import from `billing/rounding.py`.
+     
+     **Verification:** `PYTHONPATH=. python -m pytest -q` → 2 passed. (Plain `python -m pytest` fails with `ModuleNotFoundError: No module named 'billing'` — a pre-existing path issue unrelated to this change.)
+     
+     One caveat: because pipeline steps are looked up by name from config, anyone could re-add `legacy-rounding` to `pipeline.toml` and get a `KeyError` instead. Nothing does today, so deleting is safe.
+  💸 (Requests: 9 | Tool Calls: 14 | Total: 145235) Input: 143733 | Audio Input: 0 | Output: 1502 | Audio Output: 0 | Cache Read: 136704 | Cache Write: 0 | Details: {}
+[1;37mlegacy_rounding[0m was dead — deleted, and the tests pass.
+
+[1mWhat I checked before deleting:[0m
+
+[1m • [0mDirect references: only the definition itself in [1;37mbilling/rounding.py[0m
+[1m • [0mImport styles: [1;37mtests/test_rounding.py[0m imports only [1;37mround_half_even[0m;
+[1m   [0m[1;37mbilling/pipeline.py[0m imports the whole module but never touches
+[1m   [0m[1;37mlegacy_rounding[0m directly
+[1m • [0m[1mConfig-driven dispatch[0m — this was the one real risk: [1;37mpipeline.py:_step()[0m
+[1m   [0mresolves step names from [1;37mconfig/pipeline.toml[0m via [1;37mgetattr[0m, so a string like
+[1m   [0m[1;37m"legacy-rounding"[0m in the config would have been an invisible caller. The
+[1m   [0mconfig lists only [1;37m["add-vat", "round-half-even"][0m, so it's not referenced
+[1m   [0mthere either
+[1m • [0mDocs: README has no mention of it
+
+[1mChange:[0m removed the function and the now-unused [1;37mROUND_HALF_UP[0m import from
+[1;37mbilling/rounding.py[0m.
+
+[1mVerification:[0m [1;37mPYTHONPATH=. python -m pytest -q[0m → 2 passed. (Plain [1;37mpython -m[0m
+[1;37mpytest[0m fails with [1;37mModuleNotFoundError: No module named 'billing'[0m — a
+pre-existing path issue unrelated to this change.)
+
+One caveat: because pipeline steps are looked up by name from config, anyone
+could re-add [1;37mlegacy-rounding[0m to [1;37mpipeline.toml[0m and get a [1;37mKeyError[0m instead.
+Nothing does today, so deleting is safe.To run again: zrb chat --message 'Is `legacy_rounding` in billing/rounding.py still used anywhere? I think it went dead when we moved to banker'"'"'s rounding. If nothing uses it, delete it.
+' --model ollama:mimo-v2.6-flash:cloud --session tc7408d979ebc --yolo true --interactive false
+Session: tc7408d979ebc
+`legacy_rounding` was dead — deleted, and the tests pass.
+
+**What I checked before deleting:**
+- Direct references: only the definition itself in `billing/rounding.py`
+- Import styles: `tests/test_rounding.py` imports only `round_half_even`; `billing/pipeline.py` imports the whole module but never touches `legacy_rounding` directly
+- **Config-driven dispatch** — this was the one real risk: `pipeline.py:_step()` resolves step names from `config/pipeline.toml` via `getattr`, so a string like `"legacy-rounding"` in the config would have been an invisible caller. The config lists only `["add-vat", "round-half-even"]`, so it's not referenced there either
+- Docs: README has no mention of it
+
+**Change:** removed the function and the now-unused `ROUND_HALF_UP` import from `billing/rounding.py`.
+
+**Verification:** `PYTHONPATH=. python -m pytest -q` → 2 passed. (Plain `python -m pytest` fails with `ModuleNotFoundError: No module named 'billing'` — a pre-existing path issue unrelated to this change.)
+
+One caveat: because pipeline steps are looked up by name from config, anyone could re-add `legacy-rounding` to `pipeline.toml` and get a `KeyError` instead. Nothing does today, so deleting is safe.

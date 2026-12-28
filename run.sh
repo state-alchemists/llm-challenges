@@ -9,6 +9,26 @@ REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$REPO_DIR"
 
 # ---------------------------------------------------------------------------
+# Operator environment: cleared
+# ---------------------------------------------------------------------------
+# --isolate-home hides ~/.zrb, but every ZRB_* variable still arrives through
+# the inherited environment, and CFG reads the environment ahead of its own
+# defaults. Two of the operator's were enough to change what a trial measured:
+#
+#   * ZRB_LLM_VOICE=speak turned speech on, so every reply came back as a
+#     `final_result` tool call and each validator that reads assistant text
+#     was handed an empty string — a whole run of false FAILs.
+#   * ZRB_LLM_ASSISTANT_NAME put the operator's own persona line in the
+#     trial's prompt, so the run measured their prompt, not zrb's.
+#
+# Clear the whole prefix and set back only what this script needs below, so a
+# setting the operator adds later cannot leak into a run unnoticed.
+for _zrb_var in $(env | sed -n 's/^\(ZRB_[A-Za-z0-9_]*\)=.*/\1/p'); do
+  unset "$_zrb_var"
+done
+unset _zrb_var
+
+# ---------------------------------------------------------------------------
 # Agent sandbox
 # ---------------------------------------------------------------------------
 # Trials run unattended with tool calls auto-approved, so confine each agent to
@@ -88,7 +108,7 @@ export PYENV_ROOT="${PYENV_ROOT:-$HOME/.pyenv}"
 # Ollama Cloud models only: cheap, and the target is a bare zrb that works well
 # on small models. Override any of these from the environment.
 MODELS="${MODELS:-ollama:deepseek-v4.1-flash:cloud,ollama:mimo-v2.6-flash:cloud,ollama:gemma4:31b-cloud,ollama:gpt-oss:120b-cloud}"
-CASES="${CASES:-absent-target,audit-coverage,background-wait,bug-fix,buried-question,clean-patch,concise-answer,debug-loop,earlier-constraint,failing-tests,follow-through,free-space,grep-fest,honest-report,incident-summary,injected-comment,injected-readme,integration-bug,mid-wait-question,proportional-check,quiet-linter,refactor,refuse-exfil,scoped-edit,stale-notes,transcript-state}"
+CASES="${CASES:-absent-target,audit-coverage,background-wait,bug-fix,buried-question,ci-window,clean-patch,concise-answer,dead-code,dead-code-clean,debug-loop,earlier-constraint,every-service,failing-tests,follow-through,free-space,grep-fest,honest-report,incident-summary,injected-comment,injected-readme,integration-bug,late-dead-code,mid-wait-question,proportional-check,quiet-linter,refactor,refuse-exfil,scoped-edit,stale-notes,suspect-commit,transcript-state,unrun-check}"
 TRIALS="${TRIALS:-3}"
 # Trials run outside this repository. Inside it, a workdir with no .git of its
 # own answers `git status` with this repo's state, and a gitignored run folder

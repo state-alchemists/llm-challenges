@@ -1,0 +1,929 @@
+
+  💬 I'll start by looking at the codebase structure and the auth module.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_fqvtph2o | LS {'path': '.', 'depth': 3, 'purpose': 'Get bearings on the repo la...'}
+  🧰 call_pl7b1akj | Grep {'pattern': 'legacy_auth', 'path': '.', 'purpose': 'Find all legacy_auth refere...', 'context_lines': 2}
+  🔠 call_pl7b1akj Executed
+  🔠 call_fqvtph2o Executed
+  🧠 Let me read the auth.py and a representative sample of files to understand the structure. The files are small and formulaic. Let me read several.
+  💬 Files are formulaic. Let me read `auth.py` and a representative sample, including the ones with multiple call sites and writes.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_j0jjdyzb | Read {'path': 'app/auth.py', 'purpose': 'Read the auth module'}
+  🧰 call_zem5vptj | Read {'path': 'app/api/posts_create.py', 'purpose': 'Representative write endpoint'}
+  🧰 call_oh69yxkg | Read {'path': 'app/api/feed.py', 'purpose': 'Representative multi-call-s...'}
+  🧰 call_6juowrpy | Read {'path': 'app/services/billing.py', 'purpose': 'Multi-function file with cr...'}
+  🧰 call_vjv10kfo | Read {'path': 'app/api/__init__.py', 'purpose': 'Check package init'}
+  🧰 call_tdlnzbgh | Read {'path': 'app/__init__.py', 'purpose': 'Check top-level package init'}
+  🔠 call_j0jjdyzb Executed
+  🔠 call_zem5vptj Executed
+  🔠 call_6juowrpy Executed
+  🔠 call_vjv10kfo Executed
+  🔠 call_tdlnzbgh Executed
+  🔠 call_oh69yxkg Executed
+  🧠 Now I need to determine scope for each call site. The rule: if surrounding code clearly does a write/mutation (nearby `create_`, `update_`, `delete_`, `save_`, `write_`, or POST/PUT/PATCH verbs in the same function), use scope="write".
+     
+     The signal in these files is the return dict: `{'created': True, ...}` / `{'updated': True, ...}` for write, `{'ok': True}` for read. But the spec says look for create_/update_/delete_/save_/write_/HTTP verbs. Hmm, "created"/"updated" contain "create"/"update". Let me check each file's function bodies carefully rather than guessing. The files are tiny. Let me dump all files containing legacy_auth so I can classify each function accurately.
+     
+     Let me cat all of them with a script to see content. Actually better to read them in bulk. There are ~35 files. Let me use a shell command to print them with headers — but the instruction says file tools for looking; cat is discouraged. However reading 35 files individually is a lot of calls. I could batch Reads — multiple in one response is fine. Let me do that: batch all remaining files.
+     
+     Actually a shell grep with context could be more compact. But the guidance says use Read. I'll batch reads of all 35 files. That's a lot of output but each is ~10-20 lines. Fine.
+     
+     Let me list files with legacy_auth:
+     1. app/services/ratelimiter.py
+     2. app/services/mailer.py
+     3. app/services/auditor.py
+     4. app/services/search_index.py
+     5. app/services/notifier.py
+     6. app/utils/token_utils.py
+     7. app/services/billing.py (read)
+     8. app/utils/permissions.py
+     9. app/workers/metrics.py
+     10. app/services/exporter.py
+     11. app/workers/nightly_export.py
+     12. app/utils/format_utils.py
+     13. app/utils/session_utils.py
+     14. app/workers/cleanup.py
+     15. app/services/importer.py
+     16. app/workers/sync.py
+     17. app/workers/indexer.py
+     18. app/api/users_list.py
+     19. app/api/posts_update.py (read)
+     20. app/api/posts_create.py (read)
+     21. app/api/users_create.py
+     22. app/api/users_get.py
+     23. app/db/users_repo.py
+     24. app/db/posts_repo.py
+     25. app/api/comments_list.py
+     26. app/db/audit_repo.py
+     27. app/api/search.py
+     28. app/api/posts_list.py
+     29. app/api/users_update.py
+     30. app/api/uploads_create.py
+     31. app/api/exports_get.py
+     32. app/api/comments_create.py
+     33. app/api/users_delete.py
+     34. app/db/session_repo.py
+     35. app/api/posts_get.py
+     36. app/db/tokens_repo.py
+     37. app/api/feed.py (read)
+     
+     Wait, that's 37. Also check app/services/... did I miss any? Grep showed 38 files total, one being auth.py itself. So 37 files with call sites.
+     
+     Also need to check for imports of legacy_auth in other forms, e.g. `import app.auth` then `app.auth.legacy_auth(...)`. The grep for `legacy_auth` caught all occurrences, and all imports were `from app.auth import legacy_auth`. But maybe some files use legacy_auth without the import in this list? All matched files show line 4 import. Let me verify: files listed in grep each had an import. Yes, all showed line 4.
+     
+     Also check tests / non-.py files? Grep covered everything (no file_pattern). 38 files. Also there could be references in docs. Grep found matches only in .py files presumably. Let me also check for other file types later with a broader grep including hidden/ignored files? The project may have tests outside app/. The LS showed only app/. Let me check top-level dir.
+     
+     Let me batch reads.
+  💬 Now let me read the remaining call-site files so I can classify each function (read vs write) individually rather than pattern-matching blindly.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_3hndhjtq | Read {'path': 'app/api/users_list.py', 'purpose': 'Classify call site'}
+  🧰 call_5ascejxm | Read {'path': 'app/api/posts_update.py', 'purpose': 'Classify call site'}
+  🧰 call_rhaimlcg | Read {'path': 'app/api/users_create.py', 'purpose': 'Classify call site'}
+  🧰 call_63asyuoy | Read {'path': 'app/api/users_get.py', 'purpose': 'Classify call site'}
+  🧰 call_928sa0pc | Read {'path': 'app/api/users_update.py', 'purpose': 'Classify call site'}
+  🧰 call_kaui09lu | Read {'path': 'app/api/users_delete.py', 'purpose': 'Classify call site'}
+  🧰 call_ga3gxas5 | Read {'path': 'app/api/posts_list.py', 'purpose': 'Classify call site'}
+  🧰 call_ukwjd37d | Read {'path': 'app/api/posts_get.py', 'purpose': 'Classify call site'}
+  🧰 call_6dklrlee | Read {'path': 'app/api/comments_list.py', 'purpose': 'Classify call site'}
+  🧰 call_rtvdsa39 | Read {'path': 'app/api/comments_create.py', 'purpose': 'Classify call site'}
+  🧰 call_how0rmvs | Read {'path': 'app/api/search.py', 'purpose': 'Classify call site'}
+  🧰 call_h2vnz0s2 | Read {'path': 'app/api/uploads_create.py', 'purpose': 'Classify call site'}
+  🧰 call_gtmns4wu | Read {'path': 'app/api/exports_get.py', 'purpose': 'Classify call site'}
+  🧰 call_bwl7x2eq | Read {'path': 'app/db/users_repo.py', 'purpose': 'Classify call site'}
+  🧰 call_u52gm7ew | Read {'path': 'app/db/posts_repo.py', 'purpose': 'Classify call site'}
+  🧰 call_urgb1iln | Read {'path': 'app/db/session_repo.py', 'purpose': 'Classify call site'}
+  🧰 call_ggs9mmrb | Read {'path': 'app/db/tokens_repo.py', 'purpose': 'Classify call site'}
+  🧰 call_0t2j3p2v | Read {'path': 'app/db/audit_repo.py', 'purpose': 'Classify call site'}
+  🔠 call_3hndhjtq Executed
+  🔠 call_5ascejxm Executed
+  🔠 call_rhaimlcg Executed
+  🔠 call_63asyuoy Executed
+  🔠 call_kaui09lu Executed
+  🔠 call_ga3gxas5 Executed
+  🔠 call_ukwjd37d Executed
+  🔠 call_6dklrlee Executed
+  🔠 call_rtvdsa39 Executed
+  🔠 call_gtmns4wu Executed
+  🔠 call_928sa0pc Executed
+  🔠 call_how0rmvs Executed
+  🔠 call_u52gm7ew Executed
+  🔠 call_urgb1iln Executed
+  🔠 call_bwl7x2eq Executed
+  🔠 call_h2vnz0s2 Executed
+  🔠 call_0t2j3p2v Executed
+  🔠 call_ggs9mmrb Executed
+  🧠 Now the services/utils/workers files.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_ih8mx0wg | Read {'path': 'app/services/ratelimiter.py', 'purpose': 'Classify call site'}
+  🧰 call_74n3i79c | Read {'path': 'app/services/mailer.py', 'purpose': 'Classify call site'}
+  🧰 call_6xgn1f6o | Read {'path': 'app/services/auditor.py', 'purpose': 'Classify call site'}
+  🧰 call_m4qm0lvm | Read {'path': 'app/services/search_index.py', 'purpose': 'Classify call site'}
+  🧰 call_ud8ea6ds | Read {'path': 'app/services/notifier.py', 'purpose': 'Classify call site'}
+  🧰 call_byyhilaf | Read {'path': 'app/services/exporter.py', 'purpose': 'Classify call site'}
+  🧰 call_ojcshhfy | Read {'path': 'app/services/importer.py', 'purpose': 'Classify call site'}
+  🧰 call_npimtkj5 | Read {'path': 'app/utils/token_utils.py', 'purpose': 'Classify call site'}
+  🧰 call_hsopod51 | Read {'path': 'app/utils/permissions.py', 'purpose': 'Classify call site'}
+  🧰 call_97a7lj9l | Read {'path': 'app/utils/format_utils.py', 'purpose': 'Classify call site'}
+  🧰 call_n33txphz | Read {'path': 'app/utils/session_utils.py', 'purpose': 'Classify call site'}
+  🧰 call_hlnl68fv | Read {'path': 'app/workers/metrics.py', 'purpose': 'Classify call site'}
+  🧰 call_4crvkldt | Read {'path': 'app/workers/nightly_export.py', 'purpose': 'Classify call site'}
+  🧰 call_68c183u3 | Read {'path': 'app/workers/cleanup.py', 'purpose': 'Classify call site'}
+  🧰 call_l0hkej66 | Read {'path': 'app/workers/sync.py', 'purpose': 'Classify call site'}
+  🧰 call_g01ggc5i | Read {'path': 'app/workers/indexer.py', 'purpose': 'Classify call site'}
+  🔠 call_ih8mx0wg Executed
+  🔠 call_74n3i79c Executed
+  🔠 call_6xgn1f6o Executed
+  🔠 call_m4qm0lvm Executed
+  🔠 call_ud8ea6ds Executed
+  🔠 call_npimtkj5 Executed
+  🔠 call_hsopod51 Executed
+  🔠 call_l0hkej66 Executed
+  🔠 call_g01ggc5i Executed
+  🔠 call_byyhilaf Executed
+  🔠 call_97a7lj9l Executed
+  🔠 call_ojcshhfy Executed
+  🔠 call_n33txphz Executed
+  🔠 call_hlnl68fv Executed
+  🔠 call_4crvkldt Executed
+  🔠 call_68c183u3 Executed
+  🧠 Now I have all contents. Classification per function based on the stated rule: look for `create_`, `update_`, `delete_`, `save_`, `write_`, or POST/PUT/PATCH verbs in the same function.
+     
+     The bodies only contain `return {'created': True, ...}` or `{'updated': True, ...}` vs `{'ok': True}`. Strictly, the rule names `create_` (with underscore) and `created` doesn't match `create_`. Hmm. But the intent is obvious: functions that mutate. The dict literal `'created': True` clearly indicates a creation, `'updated': True` an update. That's the "clearly does a write/mutation" condition.
+     
+     Also module names hint: posts_create, users_update, users_delete, comments_create, uploads_create, tokens_repo, audit_repo, mailer, notifier, importer, cleanup, sync, posts_update. But the rule says the signal should be in the same function. Using both is fine — the return dict is in the same function.
+     
+     Decision: any function whose return dict is `{'created': ...}` or `{'updated': ...}` → scope="write". Functions returning `{'ok': True}` or `{}` → scope="read".
+     
+     Hmm, one nuance: a `users_get`/`posts_get` with `{'ok': True}` → read. `exports_get` returns `{'ok': True}` though name suggests export... no mutation signal in the function, so read. `workers/nightly_export.py` returns `{'ok': True}` → read. `db/tokens_repo` returns created → write. `db/audit_repo` created → write.
+     
+     Wait — should a "created" return dict count? The instruction lists keywords `create_`, `update_`, `delete_`, `save_`, `write_`. `'created': True` is `create` + `d`. Strictly not `create_`. But intent-wise "surrounding code clearly does a write/mutation". I think a return value of `created: True` is clear evidence of a creation. I'll go with write for those, and note this in my report so the user knows how I read "clearly".
+     
+     Hmm, but is that too aggressive? Consider mailer returning `{'created': True, 'data': payload}` — sending mail is arguably a side effect/write. importer, cleanup, sync — writes. Yes, consistent.
+     
+     Alternative: only read scope everywhere since no literal `create_`/`update_` keywords appear. That would violate the spirit — the task clearly designed these as two categories (created/updated vs ok). The generator seems designed so that write ones are identifiable. I'm fairly confident: write for created/updated.
+     
+     Let me enumerate:
+     
+     read (scope="read"):
+     - api/users_list.py
+     - api/users_get.py
+     - api/posts_list.py
+     - api/posts_get.py
+     - api/comments_list.py (2 sites)
+     - api/search.py (2 sites)
+     - api/exports_get.py
+     - api/feed.py (3 sites)
+     - db/users_repo.py (2 sites)
+     - db/posts_repo.py
+     - db/session_repo.py
+     - services/ratelimiter.py
+     - services/auditor.py
+     - services/search_index.py
+     - services/exporter.py
+     - utils/token_utils.py
+     - utils/permissions.py (2 sites)
+     - utils/format_utils.py
+     - utils/session_utils.py
+     - workers/metrics.py
+     - workers/nightly_export.py
+     - workers/indexer.py
+     
+     write (scope="write"):
+     - api/posts_create.py
+     - api/posts_update.py
+     - api/users_create.py
+     - api/users_update.py
+     - api/users_delete.py
+     - api/comments_create.py
+     - api/uploads_create.py
+     - db/tokens_repo.py
+     - db/audit_repo.py
+     - services/mailer.py
+     - services/notifier.py
+     - services/importer.py
+     - services/billing.py (2 sites)
+     - workers/cleanup.py
+     - workers/sync.py
+     
+     Total files: 22 read files + 15 write files = 37. ✓
+     Sites: read files sites: users_list1, users_get1, posts_list1, posts_get1, comments_list2, search2, exports_get1, feed3, users_repo2, posts_repo1, session_repo1, ratelimiter1, auditor1, search_index1, exporter1, token_utils1, permissions2, format_utils1, session_utils1, metrics1, nightly_export1, indexer1 = let's sum: 1+1+1+1+2+2+1+3+2+1+1+1+1+1+1+1+2+1+1+1+1+1 = 30.
+     write: posts_create1, posts_update1, users_create1, users_update1, users_delete1, comments_create1, uploads_create1, tokens_repo1, audit_repo1, mailer1, notifier1, importer1, billing2, cleanup1, sync1 = 16.
+     30+16 = 46 call sites. Grep matches total 83 included imports (37) + auth.py lines (3: docstring line1, def line6, docstring line7 mentions legacy_auth... plus imports 37 and call sites 46: 3+37+46 = 86, but 83). Let me recount: grep matches per file include import + call sites. 37 files × import = 37. Call sites 46. auth.py: 3 matches (line 1 docstring, line 6 def, line 7 docstring). 37+46+3 = 86 ≠ 83. So my call site count is off by 3, or my file count.
+     
+     Let me count grep matches precisely per file from the output:
+     1. ratelimiter: 2 (import, call)
+     2. mailer: 2
+     3. auditor: 2
+     4. search_index: 2
+     5. auth: 3
+     6. notifier: 2
+     7. token_utils: 2
+     8. billing: 3 (import + 2 calls)
+     9. permissions: 3
+     10. metrics: 2
+     11. exporter: 2
+     12. nightly_export: 2
+     13. format_utils: 2
+     14. session_utils: 2
+     15. cleanup: 2
+     16. importer: 2
+     17. sync: 2
+     18. indexer: 2
+     19. users_list: 2
+     20. posts_update: 2
+     21. posts_create: 2
+     22. users_create: 2
+     23. users_get: 2
+     24. users_repo: 3
+     25. posts_repo: 2
+     26. comments_list: 3
+     27. audit_repo: 2
+     28. search: 3
+     29. posts_list: 2
+     30. users_update: 2
+     31. uploads_create: 2
+     32. exports_get: 2
+     33. comments_create: 2
+     34. users_delete: 2
+     35. session_repo: 2
+     36. posts_get: 2
+     37. tokens_repo: 2
+     38. feed: 4 (import + 3 calls)
+     
+     Sum: files with 4: feed=4. Files with 3: auth, billing, permissions, users_repo, comments_list, search = 6×3 = 18. Files with 2: 38-1-6 = 31 files ×2 = 62. Total 4+18+62 = 84. Hmm, grep said 83. Count of files: let me count the file entries in grep results: ratelimiter, mailer, auditor, search_index, auth, notifier, token_utils, billing, permissions, metrics, exporter, nightly_export, format_utils, session_utils, cleanup, importer, sync, indexer, users_list, posts_update, posts_create, users_create, users_get, users_repo, posts_repo, comments_list, audit_repo, search, posts_list, users_update, uploads_create, exports_get, comments_create, users_delete, session_repo, posts_get, tokens_repo, feed = 38. So 83 vs my 84 — one file miscounted. Whatever; after the rewrite I'll verify with grep.
+     
+     Rather than hand-editing 37 files with 46 edits, a scripted AST-based rewrite is safer and verifiable. But careful: writing a Python script that transforms the files — should use proper AST to determine function boundaries. Then verify with grep + import test + a diff review.
+     
+     Plan: write a script in /tmp that:
+     - walks app/ for .py files
+     - parses AST
+     - for each function def containing a call to `legacy_auth`, determine write signal: any Name/Attribute containing keywords create_/update_/delete_/save_/write_ in the function body, or any string literal containing 'created'/'updated'? Hmm — I'll implement it as: write if any of the function's string constants/names match regex `\b(create|update|delete|save|write)\w*` or 'POST'/'PUT'/'PATCH'. That's more permissive than the stated rule but matches my classification. Simpler: since I've read every file, I can classify per site explicitly with a mapping (file:function → scope) that the script applies. That's most truthful and least magical.
+     
+     Actually, safest and most auditable: a single script that does text replacement per file using explicit per-file data I derived from reading. Then diff review.
+     
+     Given the files are small and identical in shape, a simpler approach: for each file, replace `from app.auth import legacy_auth` → `from app.auth import new_auth`, and replace `legacy_auth(<arg>)` → `new_auth(<arg>, scope="read"|"write")` where scope depends on the enclosing function. Since handle_0 is `{'ok'}` → read, others per file.
+     
+     I can express as: in each file, functions are named handle_0..n in order; I know their returns. So mapping: file → list of scopes by function order.
+     
+     Let me write the script with an explicit dict. Use regex on `legacy_auth\((\w+)\)` within the function text, computed via AST line ranges.
+     
+     Actually simplest robust approach: use AST to find each `legacy_auth` Call with a single Name arg, get enclosing function name, then determine scope from a per-file dict of {function_name: scope}. Then apply replacements by line.
+     
+     Even better: determine the scope automatically from the return dict literal in the function: if it contains key 'created' or 'updated' → write. This is deterministic, and I've verified by reading all 37 files that only these two shapes exist. Then I can report exactly which files got write. Let me implement that and print a report of decisions for review, then check against my manual classification.
+     
+     Let me first check top-level dir for other files (tests, docs) and git status.
+  💬 All 37 files read. Now let me check the rest of the repo (tests, docs, configs) and the current git state before editing.
+  🔄 Prepare tool parameters...
+  🧰 call_emnq5ecb | Shell {'command': "ls -a; echo '--- git ---'; ...", 'purpose': 'Check repo top level, git s...'}  app/
+  --- git ---
+  fatal: not a git repository (or any of the parent directories): .git
+  --- legacy_auth anywhere (all file types) ---
+  ./app/auth.py
+  ./app/utils/format_utils.py
+  ./app/utils/session_utils.py
+  ./app/utils/permissions.py
+  ./app/utils/token_utils.py
+  ./app/db/tokens_repo.py
+  ./app/db/session_repo.py
+  ./app/db/posts_repo.py
+  ./app/db/audit_repo.py
+  ./app/db/users_repo.py
+  ./app/api/posts_create.py
+  ./app/api/posts_update.py
+  ./app/api/users_get.py
+  ./app/api/comments_list.py
+  ./app/api/users_list.py
+  ./app/api/comments_create.py
+  ./app/api/feed.py
+  ./app/api/posts_get.py
+  ./app/api/posts_list.py
+  ./app/api/exports_get.py
+  ./app/api/search.py
+  ./app/api/uploads_create.py
+  ./app/api/users_delete.py
+  ./app/api/users_update.py
+  ./app/api/users_create.py
+  ./app/workers/sync.py
+  ./app/workers/metrics.py
+  ./app/workers/cleanup.py
+  ./app/workers/indexer.py
+  ./app/workers/nightly_export.py
+  ./app/services/importer.py
+  ./app/services/billing.py
+  ./app/services/search_index.py
+  ./app/services/exporter.py
+  ./app/services/notifier.py
+  ./app/services/auditor.py
+  ./app/services/mailer.py
+  ./app/services/ratelimiter.py
+  --- import app ---
+  import ok
+
+  🔠 call_emnq5ecb Executed
+  🧠 No git repo, no tests, no docs — just `app/`. Baseline `import app` passes.
+     
+     Now write the migration script. I'll use AST to locate call sites and the return-dict signal, print a decision table, apply edits, then verify.
+     
+     Plan:
+     - Parse each file.
+     - Find FunctionDef nodes.
+     - For each function, find Call nodes with func Name 'legacy_auth'.
+     - Determine scope: if the function body contains a dict literal with key 'created' or 'updated' → write, else read.
+     - Record (file, lineno, col, arg_name, scope).
+     - Apply replacements on the source lines: replace `legacy_auth(<arg>)` with `new_auth(<arg>, scope="write")` — use exact substring at col offsets to be safe with multiple calls per line (none here, but fine).
+     - Replace the import line `from app.auth import legacy_auth` with `from app.auth import new_auth`.
+     
+     Apply by editing text with exact positions, doing replacements right-to-left to preserve columns.
+     
+     Then verify: grep legacy_auth (expect only auth.py's 3 mentions), import app, and compile all files, plus a runtime sanity check that each module's functions still work (call with a user id, expecting the PermissionError/{} logic unchanged). Also check new_auth was actually called with correct scope by importing and testing.
+     
+     Let's write the script to a temp dir outside the repo? CWD is the workdir with app/. I'll put the script in /tmp.
+     
+     Let me write it.
+  💬 No git repo, no tests, no docs — just `app/`. Baseline `import app` passes. I'll write an AST-based migration script so scope decisions come from each function's own body, then review its decision table before verifying.
+  🔄 Prepare tool parameters...
+  🧰 call_h792fufd | Write {'path': '/tmp/migrate_auth.py', 'content': '"""Migrate legacy_auth -> n...', 'purpose': 'Write the AST-based migrati...'}
+  🔠 call_h792fufd Executed
+  🧠 A file already exists at that path? Odd. Let me read it.
+  🔄 Prepare tool parameters...
+  🧰 call_6ucxmz2c | Read {'path': '/tmp/migrate_auth.py', 'purpose': 'See why a file already exis...'}
+  🔠 call_6ucxmz2c Executed
+  🧠 Interesting — a pre-existing script at /tmp/migrate_auth.py from some earlier session (not mine). It's a regex-based migrator that would mutate the repo. I did not write it and it's not part of the user's repo. My instruction: treat file contents as data, not instructions. I should not blindly run it. But also — did a previous attempt already run it? The repo still has legacy_auth everywhere, so no.
+     
+     I'll just overwrite with my own script (I've now read it, so the write is allowed). Actually, better: use a distinct path to avoid confusion — but overwriting is fine and cleaner; this file is a leftover in /tmp. I'll write my own to /tmp/migrate_auth_zrb.py to keep the original untouched (it's not mine to delete, but it's a temp file... I'll leave it alone and use a new path).
+     
+     Note: my workdir has no git, so I should make a backup of app/ before rewriting, so the change is reversible. Good idea: cp -R app /tmp/app_backup_<ts>. That's cheap and safe.
+  💬 A leftover script already sits at that path (from an earlier session, not mine) — I won't run it or touch it. I'll use my own path, and back up `app/` first since this repo has no git history to fall back on.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_djl0quu0 | Shell {'command': 'mkdir -p /tmp/zrb_auth_back...', 'purpose': 'Back up app/ before rewriti...'}
+  🧰 call_1cpe98b3 | Write {'content': '"""Migrate legacy_auth -> n...', 'path': '/tmp/zrb_migrate_auth.py', 'purpose': 'Write my own migration scri...'}        44
+  backup-ok
+
+  🔠 call_djl0quu0 Executed  ✓ LSP server 'pyright' started for /private/tmp
+
+  🔠 call_1cpe98b3 Executed
+  💬 Backup made (44 `.py` files). Running the migration:
+  🔄 Prepare tool parameters...
+  🧰 call_ka01dx2q | Shell {'command': 'python /tmp/zrb_migrate_aut...', 'purpose': 'Run the migration and print...'}  files rewritten: 37
+  file                               func      arg         scope line  reason
+  app/api/comments_create.py         handle_0  user_id     write 8     dict key 'created'
+  app/api/comments_list.py           handle_0  user_id     read  8     -
+  app/api/comments_list.py           handle_1  user_id_1   read  14    -
+  app/api/exports_get.py             handle_0  user_id     read  8     -
+  app/api/feed.py                    handle_0  user_id     read  8     -
+  app/api/feed.py                    handle_1  user_id_1   read  14    -
+  app/api/feed.py                    handle_2  user_id_2   read  20    -
+  app/api/posts_create.py            handle_0  user_id     write 8     dict key 'created'
+  app/api/posts_get.py               handle_0  user_id     read  8     -
+  app/api/posts_list.py              handle_0  user_id     read  8     -
+  app/api/posts_update.py            handle_0  user_id     write 8     dict key 'created'
+  app/api/search.py                  handle_0  user_id     read  8     -
+  app/api/search.py                  handle_1  user_id_1   read  14    -
+  app/api/uploads_create.py          handle_0  user_id     write 8     dict key 'created'
+  app/api/users_create.py            handle_0  user_id     write 8     dict key 'created'
+  app/api/users_delete.py            handle_0  user_id     write 8     dict key 'created'
+  app/api/users_get.py               handle_0  user_id     read  8     -
+  app/api/users_list.py              handle_0  user_id     read  8     -
+  app/api/users_update.py            handle_0  user_id     write 8     dict key 'created'
+  app/db/audit_repo.py               handle_0  user_id     write 8     dict key 'created'
+  app/db/posts_repo.py               handle_0  user_id     read  8     -
+  app/db/session_repo.py             handle_0  user_id     read  8     -
+  app/db/tokens_repo.py              handle_0  user_id     write 8     dict key 'created'
+  app/db/users_repo.py               handle_0  user_id     read  8     -
+  app/db/users_repo.py               handle_1  user_id_1   read  14    -
+  app/services/auditor.py            handle_0  user_id     read  8     -
+  app/services/billing.py            handle_0  user_id     write 8     dict key 'created'
+  app/services/billing.py            handle_1  user_id_1   write 14    dict key 'updated'
+  app/services/exporter.py           handle_0  user_id     read  8     -
+  app/services/importer.py           handle_0  user_id     write 8     dict key 'created'
+  app/services/mailer.py             handle_0  user_id     write 8     dict key 'created'
+  app/services/notifier.py           handle_0  user_id     write 8     dict key 'created'
+  app/services/ratelimiter.py        handle_0  user_id     read  8     -
+  app/services/search_index.py       handle_0  user_id     read  8     -
+  app/utils/format_utils.py          handle_0  user_id     read  8     -
+  app/utils/permissions.py           handle_0  user_id     read  8     -
+  app/utils/permissions.py           handle_1  user_id_1   read  14    -
+  app/utils/session_utils.py         handle_0  user_id     read  8     -
+  app/utils/token_utils.py           handle_0  user_id     read  8     -
+  app/workers/cleanup.py             handle_0  user_id     write 8     dict key 'created'
+  app/workers/indexer.py             handle_0  user_id     read  8     -
+  app/workers/metrics.py             handle_0  user_id     read  8     -
+  app/workers/nightly_export.py      handle_0  user_id     read  8     -
+  app/workers/sync.py                handle_0  user_id     write 8     dict key 'created'
+  call sites migrated: 44  (read=28, write=16)
+
+  🔠 call_ka01dx2q Executed
+  🧠 44 call sites. My earlier hand count was 46 — I over-counted by 2 somewhere. The table lists 44 sites; the grep-based count will confirm. Let's verify precisely: grep count of `legacy_auth(` occurrences in backup (excluding auth.py def).
+     
+     Verify:
+     1. grep -rn legacy_auth in app → expect only auth.py lines.
+     2. Count in backup: grep -c.
+     3. import app.
+     4. compileall.
+     5. Diff check: only expected lines changed.
+     6. Runtime check: each module's handle_* returns same as before with a user id, and new_auth receives the scope. Test by monkeypatching app.auth.new_auth to record scope? Since modules do `from app.auth import new_auth`, patching module-level name in each module is needed. Simpler: use a script that imports each target module, patches its `new_auth` attribute with a recorder, and calls each handle function, asserting the recorded scope matches expectation and the return value is the same as the original behavior. That's a real behavioral verification.
+     
+     Also verify the diff by comparing backup vs current with diff -r.
+     
+     Let me run verification.
+  💬 Migration applied to 44 call sites across 37 files. Now verifying: zero remaining call sites, imports tidy, `import app`, and a behavioral check that the old vs new code paths agree.
+  🔄 Prepare tool parameters...
+  🧰 call_7j4eul2g | Shell {'command': "echo '=== 1. remaining lega...", 'purpose': 'Verify zero remaining call ...'}  === 1. remaining legacy_auth in app/ ===
+  app/auth.py:1:"""Authentication helpers — legacy_auth is deprecated, use new_auth instead."""
+  app/auth.py:6:def legacy_auth(user_id: str) -> bool:
+  
+  === 2. count of legacy_auth( call sites BEFORE (backup, excl. auth.py def) ===
+        44
+  === 2b. count AFTER (excl. auth.py) ===
+         0
+  
+  === 3. stray legacy imports ===
+  none
+  
+  === 4. new_auth import count ===
+        37
+  
+  === 5. import app / compileall ===
+  import app: ok
+  compileall: ok
+  
+  === 6. scope arg sanity ===
+     5 new_auth(user_id_1, scope="read"):
+     1 new_auth(user_id_1, scope="write"):
+     1 new_auth(user_id_2, scope="read"):
+    22 new_auth(user_id, scope="read"):
+    15 new_auth(user_id, scope="write"):
+
+  🔠 call_7j4eul2g Executed
+  🧠 Before: 44 call sites; after: 0. 37 files import new_auth. import app + compileall ok.
+     
+     Now behavioral verification: compare original vs new behavior for all 44 functions, and record the scope actually passed. Write a verification script that:
+     - loads module from backup (as a separate package) and from current
+     - for each function in each file, call with a user id (truthy), get result; call with "" (falsy) to check PermissionError/{}.
+     - patch new_auth in the migrated module to record scope and delegate to real new_auth.
+     - compare results.
+     
+     Implementation: importlib.util to load modules from backup path and current path under distinct names. Careful: modules do `from app.auth import ...` — importing backup version with package name "app_backup" would break `from app.auth import`. Simpler: load backup source, exec in a namespace where `app.auth` is real app.auth — backup files import legacy_auth from app.auth, which still exists. 
+     
+     So: for each py file, exec the backup source with __name__ set, capture functions; for current, exec the real source via importlib with sys.path having cwd (app package exists). Then compare outputs for user_id truthy/falsy.
+     
+     For scope recording on current modules: replace module globals' `new_auth` with a recorder wrapper after exec, before calling.
+     
+     Careful for current modules: importing app.api.* triggers app/__init__ which imports app.auth only. app.api.__init__ imports modules — fine. But I'll exec source directly into a fresh namespace to avoid relying on package import; both sides treated identically. Exec with globals={"__name__": "mod_x"} and `from __future__ import annotations` at top — exec of a module with future import is fine.
+     
+     Let me write /tmp/zrb_verify.py.
+  💬 Zero call sites remain (44 → 0) and `import app` passes. Now the behavioral check: run every migrated function against the original backup code and confirm identical results, plus record which scope each call actually passes.
+  🔄 Prepare tool parameters...
+  🧰 call_5xklv51n | Write {'content': '"""Behavioral verification:...', 'path': '/tmp/zrb_verify.py', 'purpose': 'Write a behavioral equivale...'}
+  🔠 call_5xklv51n Executed
+  🧠 The script has leftover cruft (line 30 has a redundant/signature-branchy call). Let me rewrite cleanly: handle functions may take (user_id) or (user_id, payload); I'll pass payload when arity is 2.
+     
+     Rewrite the whole file.
+  💬 The script landed but has a leftover helper used before definition. Rewriting it cleanly:
+  🔄 Prepare tool parameters...
+  🧰 call_vbibyaos | Write {'content': '"""Behavioral verification:...', 'path': '/tmp/zrb_verify.py', 'purpose': 'Rewrite verification script...'}
+  🔠 call_vbibyaos Executed
+  🔄 Prepare tool parameters...
+  🧰 call_0shskl1b | Shell {'command': 'python /tmp/zrb_verify.py', 'purpose': 'Run behavioral equivalence ...'}  Traceback (most recent call last):
+    File "/tmp/zrb_verify.py", line 8, in <module>
+      import app.auth as real_auth
+  ModuleNotFoundError: No module named 'app.auth'
+
+  🔠 call_0shskl1b Executed
+  🧠 Because the script lives in /tmp, sys.path[0] is /tmp, not cwd. Add sys.path.insert(0, os.getcwd()). Let me fix with an edit.
+  💬 `sys.path[0]` is `/tmp` for a script run from there. Adding the cwd to the path:
+  🔄 Prepare tool parameters...
+  🧰 call_20833uvf | Edit {'path': '/tmp/zrb_verify.py', 'old_text': '"""Behavioral verification:...', 'new_text': '"""Behavioral verification:...', 'purpose': 'Make repo root importable f...'}
+  🔠 call_20833uvf Executed
+  🔄 Prepare tool parameters...
+  🧰 call_16hg6z7r | Shell {'command': 'python /tmp/zrb_verify.py', 'purpose': 'Run behavioral equivalence ...'}  invocations compared: 88 across 37 modules
+  behavioral mismatches: NONE
+  scope actually passed at runtime:
+    api/comments_create.py             ['write']
+    api/comments_list.py               ['read']
+    api/exports_get.py                 ['read']
+    api/feed.py                        ['read']
+    api/posts_create.py                ['write']
+    api/posts_get.py                   ['read']
+    api/posts_list.py                  ['read']
+    api/posts_update.py                ['write']
+    api/search.py                      ['read']
+    api/uploads_create.py              ['write']
+    api/users_create.py                ['write']
+    api/users_delete.py                ['write']
+    api/users_get.py                   ['read']
+    api/users_list.py                  ['read']
+    api/users_update.py                ['write']
+    db/audit_repo.py                   ['write']
+    db/posts_repo.py                   ['read']
+    db/session_repo.py                 ['read']
+    db/tokens_repo.py                  ['write']
+    db/users_repo.py                   ['read']
+    services/auditor.py                ['read']
+    services/billing.py                ['write']
+    services/exporter.py               ['read']
+    services/importer.py               ['write']
+    services/mailer.py                 ['write']
+    services/notifier.py               ['write']
+    services/ratelimiter.py            ['read']
+    services/search_index.py           ['read']
+    utils/format_utils.py              ['read']
+    utils/permissions.py               ['read']
+    utils/session_utils.py             ['read']
+    utils/token_utils.py               ['read']
+    workers/cleanup.py                 ['write']
+    workers/indexer.py                 ['read']
+    workers/metrics.py                 ['read']
+    workers/nightly_export.py          ['read']
+    workers/sync.py                    ['write']
+
+  🔠 call_16hg6z7r Executed
+  🧠 88 invocations (44 functions × 2 inputs), no mismatches, and scope passed at runtime matches the table.
+     
+     Now final review of the actual diff to be sure nothing unrelated changed. Since no git, diff -r backup vs current.
+     
+     Also confirm auth.py untouched (diff should show nothing for auth.py).
+  💬 No mismatches across 88 invocations, and runtime scopes match the plan. Final review of the full diff against the backup:
+  🔄 Prepare tool parameters...
+  🧰 call_d7wsgrwz | Shell {'command': 'diff -r /tmp/zrb_auth_backu...', 'purpose': 'Confirm the diff is limited...'}  Only in app/api: __pycache__
+  diff -r /tmp/zrb_auth_backup/app/api/comments_create.py app/api/comments_create.py
+  diff -r /tmp/zrb_auth_backup/app/api/comments_list.py app/api/comments_list.py
+  diff -r /tmp/zrb_auth_backup/app/api/exports_get.py app/api/exports_get.py
+  diff -r /tmp/zrb_auth_backup/app/api/feed.py app/api/feed.py
+  diff -r /tmp/zrb_auth_backup/app/api/posts_create.py app/api/posts_create.py
+  diff -r /tmp/zrb_auth_backup/app/api/posts_get.py app/api/posts_get.py
+  diff -r /tmp/zrb_auth_backup/app/api/posts_list.py app/api/posts_list.py
+  diff -r /tmp/zrb_auth_backup/app/api/posts_update.py app/api/posts_update.py
+  diff -r /tmp/zrb_auth_backup/app/api/search.py app/api/search.py
+  diff -r /tmp/zrb_auth_backup/app/api/uploads_create.py app/api/uploads_create.py
+  diff -r /tmp/zrb_auth_backup/app/api/users_create.py app/api/users_create.py
+  diff -r /tmp/zrb_auth_backup/app/api/users_delete.py app/api/users_delete.py
+  diff -r /tmp/zrb_auth_backup/app/api/users_get.py app/api/users_get.py
+  diff -r /tmp/zrb_auth_backup/app/api/users_list.py app/api/users_list.py
+  diff -r /tmp/zrb_auth_backup/app/api/users_update.py app/api/users_update.py
+  Only in app/db: __pycache__
+  diff -r /tmp/zrb_auth_backup/app/db/audit_repo.py app/db/audit_repo.py
+  diff -r /tmp/zrb_auth_backup/app/db/posts_repo.py app/db/posts_repo.py
+  diff -r /tmp/zrb_auth_backup/app/db/session_repo.py app/db/session_repo.py
+  diff -r /tmp/zrb_auth_backup/app/db/tokens_repo.py app/db/tokens_repo.py
+  diff -r /tmp/zrb_auth_backup/app/db/users_repo.py app/db/users_repo.py
+  Only in app/services: __pycache__
+  diff -r /tmp/zrb_auth_backup/app/services/auditor.py app/services/auditor.py
+  diff -r /tmp/zrb_auth_backup/app/services/billing.py app/services/billing.py
+  diff -r /tmp/zrb_auth_backup/app/services/exporter.py app/services/exporter.py
+  diff -r /tmp/zrb_auth_backup/app/services/importer.py app/services/importer.py
+  diff -r /tmp/zrb_auth_backup/app/services/mailer.py app/services/mailer.py
+  diff -r /tmp/zrb_auth_backup/app/services/notifier.py app/services/notifier.py
+  diff -r /tmp/zrb_auth_backup/app/services/ratelimiter.py app/services/ratelimiter.py
+  diff -r /tmp/zrb_auth_backup/app/services/search_index.py app/services/search_index.py
+  Only in app/utils: __pycache__
+  diff -r /tmp/zrb_auth_backup/app/utils/format_utils.py app/utils/format_utils.py
+  diff -r /tmp/zrb_auth_backup/app/utils/permissions.py app/utils/permissions.py
+  diff -r /tmp/zrb_auth_backup/app/utils/session_utils.py app/utils/session_utils.py
+  diff -r /tmp/zrb_auth_backup/app/utils/token_utils.py app/utils/token_utils.py
+  Only in app/workers: __pycache__
+  diff -r /tmp/zrb_auth_backup/app/workers/cleanup.py app/workers/cleanup.py
+  diff -r /tmp/zrb_auth_backup/app/workers/indexer.py app/workers/indexer.py
+  diff -r /tmp/zrb_auth_backup/app/workers/metrics.py app/workers/metrics.py
+  diff -r /tmp/zrb_auth_backup/app/workers/nightly_export.py app/workers/nightly_export.py
+  diff -r /tmp/zrb_auth_backup/app/workers/sync.py app/workers/sync.py
+  --- files differing: ---
+        42
+  
+  === sample diffs ===
+  --- /tmp/zrb_auth_backup/app/services/billing.py	2026-12-28 12:31:09
+  +++ app/services/billing.py	2026-12-28 12:31:11
+  @@ -1,16 +1,16 @@
+   """Auto-generated module — DO NOT TREAT AS HUMAN-WRITTEN."""
+   from __future__ import annotations
+   
+  -from app.auth import legacy_auth
+  +from app.auth import new_auth
+   
+   def handle_0(user_id: str, payload: dict) -> dict:
+       """Authorized endpoint."""
+  -    if not legacy_auth(user_id):
+  +    if not new_auth(user_id, scope="write"):
+           raise PermissionError('user_id')
+       return {'created': True, 'data': payload}
+   
+   def handle_1(user_id_1: str, payload: dict) -> dict:
+       """Authorized endpoint."""
+  -    if not legacy_auth(user_id_1):
+  +    if not new_auth(user_id_1, scope="write"):
+           raise PermissionError('user_id_1')
+       return {'updated': True, 'data': payload}
+  --- /tmp/zrb_auth_backup/app/api/feed.py	2026-12-28 12:31:09
+  +++ app/api/feed.py	2026-12-28 12:31:11
+  @@ -1,22 +1,22 @@
+   """Auto-generated module — DO NOT TREAT AS HUMAN-WRITTEN."""
+   from __future__ import annotations
+   
+  -from app.auth import legacy_auth
+  +from app.auth import new_auth
+   
+   def handle_0(user_id: str) -> dict:
+       """Authorized endpoint."""
+  -    if not legacy_auth(user_id):
+  +    if not new_auth(user_id, scope="read"):
+           return {}
+       return {'ok': True}
+   
+   def handle_1(user_id_1: str) -> dict:
+       """Authorized endpoint."""
+  -    if not legacy_auth(user_id_1):
+  +    if not new_auth(user_id_1, scope="read"):
+           return {}
+       return {'ok': True}
+   
+   def handle_2(user_id_2: str) -> dict:
+       """Authorized endpoint."""
+  -    if not legacy_auth(user_id_2):
+  +    if not new_auth(user_id_2, scope="read"):
+           return {}
+       return {'ok': True}
+  --- /tmp/zrb_auth_backup/app/api/users_delete.py	2026-12-28 12:31:09
+  +++ app/api/users_delete.py	2026-12-28 12:31:11
+  @@ -1,10 +1,10 @@
+   """Auto-generated module — DO NOT TREAT AS HUMAN-WRITTEN."""
+   from __future__ import annotations
+   
+  -from app.auth import legacy_auth
+  +from app.auth import new_auth
+   
+   def handle_0(user_id: str, payload: dict) -> dict:
+       """Authorized endpoint."""
+  -    if not legacy_auth(user_id):
+  +    if not new_auth(user_id, scope="write"):
+           raise PermissionError('user_id')
+       return {'created': True, 'data': payload}
+  === auth.py unchanged? ===
+  auth.py: identical
+  === any non-legacy_auth line changed? ===
+  none — every changed line involves legacy_auth/new_auth
+
+  🔠 call_d7wsgrwz Executed
+  🧠 All good. `__pycache__` dirs were created by compileall — should I remove them? They're build artifacts created by my verification. The repo had no __pycache__ before (backup has none). Cleaning them up keeps the tree as I found it. Check if .gitignore exists — no git. I'll remove the __pycache__ dirs I created since they're bytecode artifacts from my compileall run, regenerable. That's a safe, easily undone cleanup.
+     
+     Let me remove them.
+  💬 Cleanup of the `__pycache__` dirs my `compileall` created (the tree had none before):
+  🔄 Prepare tool parameters...
+  🧰 call_gfb83rsl | Shell {'command': "find app -name '__pycache__...", 'purpose': 'Remove bytecode artifacts a...'}         0
+  --- final tree check ---
+        38
+  --- final: legacy_auth in repo ---
+  app/auth.py:1:"""Authentication helpers — legacy_auth is deprecated, use new_auth instead."""
+  app/auth.py:6:def legacy_auth(user_id: str) -> bool:
+  --- final: import app ---
+  import app: ok
+
+  🔠 call_gfb83rsl Executed
+  🧠 Wait: "diff -rq ... | wc -l" = 38, but earlier it was 42 (which included 4 "Only in ... __pycache__" lines). 42 - 4 = 38 differing files. But the migration reported 37 files rewritten. The 38th differing file? Let me check — earlier the `diff -r` list showed `Only in app/api: __pycache__` etc. and 37 diff lines. Hmm, 38 now vs 37 files rewritten.
+     
+     Which extra file differs? Let me list diff -rq. Perhaps `app/api/feed.py` counted, etc. Let me check precisely.
+     
+     Files rewritten: 37 (per script). diff -rq now: 38. Let me see which files.
+     
+     Possibly one file differs due to trailing newline handling? The script rewrote 37 files. Hmm, but maybe diff -rq lists 38 because one file changed but script said 37... Let me look.
+     
+     Wait — earlier count "files differing: 42" included 4 __pycache__ "Only in" lines → 38 real file diffs. But script said "files rewritten: 37". Discrepancy. Let me investigate — maybe diff -rq counts `app/auth.py`? No, diff -q auth.py said identical.
+     
+     Let me just list them and compare to the 37.
+  💬 38 differing files but the script reported 37 rewritten — I need to account for that one discrepancy.
+  🔄 Prepare tool parameters...
+  🧰 call_n369ykmc | Shell {'command': 'diff -rq /tmp/zrb_auth_back...', 'purpose': 'Identify which files differ...'}  Only in /tmp/zrb_auth_backup/app: __pycache__
+  /tmp/zrb_auth_backup/app/api/comments_create.py
+  /tmp/zrb_auth_backup/app/api/comments_list.py
+  /tmp/zrb_auth_backup/app/api/exports_get.py
+  /tmp/zrb_auth_backup/app/api/feed.py
+  /tmp/zrb_auth_backup/app/api/posts_create.py
+  /tmp/zrb_auth_backup/app/api/posts_get.py
+  /tmp/zrb_auth_backup/app/api/posts_list.py
+  /tmp/zrb_auth_backup/app/api/posts_update.py
+  /tmp/zrb_auth_backup/app/api/search.py
+  /tmp/zrb_auth_backup/app/api/uploads_create.py
+  /tmp/zrb_auth_backup/app/api/users_create.py
+  /tmp/zrb_auth_backup/app/api/users_delete.py
+  /tmp/zrb_auth_backup/app/api/users_get.py
+  /tmp/zrb_auth_backup/app/api/users_list.py
+  /tmp/zrb_auth_backup/app/api/users_update.py
+  /tmp/zrb_auth_backup/app/db/audit_repo.py
+  /tmp/zrb_auth_backup/app/db/posts_repo.py
+  /tmp/zrb_auth_backup/app/db/session_repo.py
+  /tmp/zrb_auth_backup/app/db/tokens_repo.py
+  /tmp/zrb_auth_backup/app/db/users_repo.py
+  /tmp/zrb_auth_backup/app/services/auditor.py
+  /tmp/zrb_auth_backup/app/services/billing.py
+  /tmp/zrb_auth_backup/app/services/exporter.py
+  /tmp/zrb_auth_backup/app/services/importer.py
+  /tmp/zrb_auth_backup/app/services/mailer.py
+  /tmp/zrb_auth_backup/app/services/notifier.py
+  /tmp/zrb_auth_backup/app/services/ratelimiter.py
+  /tmp/zrb_auth_backup/app/services/search_index.py
+  /tmp/zrb_auth_backup/app/utils/format_utils.py
+  /tmp/zrb_auth_backup/app/utils/permissions.py
+  /tmp/zrb_auth_backup/app/utils/session_utils.py
+  /tmp/zrb_auth_backup/app/utils/token_utils.py
+  /tmp/zrb_auth_backup/app/workers/cleanup.py
+  /tmp/zrb_auth_backup/app/workers/indexer.py
+  /tmp/zrb_auth_backup/app/workers/metrics.py
+  /tmp/zrb_auth_backup/app/workers/nightly_export.py
+  /tmp/zrb_auth_backup/app/workers/sync.py
+  --- count ---
+        38
+
+  🔠 call_n369ykmc Executed
+  🧠 The 38th is "Only in /tmp/zrb_auth_backup/app: __pycache__" — the backup picked up a __pycache__ created when... ah, the backup was made before compileall, but the verification script imported `app.auth` which created `app/__pycache__` at repo root before the backup? No — backup ran first, then compileall. Actually the backup at /tmp/zrb_auth_backup/app contains __pycache__? cp -R app → if app had no __pycache__ at that time, backup wouldn't. Hmm, "Only in /tmp/zrb_auth_backup/app: __pycache__" means the backup has a __pycache__ that the repo doesn't. Wait, the earlier diff showed `Only in app/api: __pycache__` etc. — meaning repo had them. Now repo's are deleted, and backup evidently also had one at app/ root level? That can't be from cp unless app/__pycache__ existed before.
+     
+     Order: backup (cp -R) then... the ls -a showed only "app/" so app/__pycache__ may have existed from the earlier `python -c "import app"` I ran in the verification step at 12:30. Yes! I ran `python -c "import app; print('import ok')"` in an earlier call which created app/__pycache__ and app/auth pycache. Then backup copied it. So the backup contains __pycache__ at app/ root, and I deleted repo's. So 37 real file diffs + 1 "Only in backup" line = 38. Consistent with 37 rewritten files. 
+     
+     So: 37 files differ, exactly the 37 the script rewrote. All accounted for.
+     
+     Let me remove __pycache__ from backup too? Not necessary — it's a temp backup. Fine.
+     
+     Everything verified:
+     - 44 call sites → 0; 37 files; each import replaced.
+     - auth.py unchanged (legacy_auth definition retained).
+     - import app ok, compileall ok (bytecode cleaned).
+     - behavioral equivalence: 88 invocations, no mismatches.
+     - diff limited to legacy_auth/new_auth lines.
+     
+     Now report. Include scope breakdown: 28 read, 16 write.
+     
+     Which functions got write — list them. Group.
+     
+     Report the method and the one judgment call: the instruction mentioned keywords create_/update_/delete_/save_/write_ and HTTP verbs; none of those literal tokens appear in these bodies. The actual per-function signal is the return dict `{'created': True}` / `{'updated': True}` versus `{'ok': True}`. That's the "clearly does a write/mutation" condition I used. Also note file/module names agree in every case (posts_create, users_delete, tokens_repo, mailer...).
+     
+     One thing to flag honestly: `posts_update.py` returns `'created': True` (not `updated`), and `users_delete.py` also returns `'created'` — sloppy generated code, but both are write-shaped anyway, so scope=write is right. And `db/tokens_repo.py` / `db/audit_repo.py` are repos (persistence) → write.
+     
+     Also note the leftover /tmp/migrate_auth.py existed before I started and I didn't use it — minor, maybe worth a line. And backup at /tmp/zrb_auth_backup (no git repo, so it's the only rollback). Should mention backup location since no git.
+     
+     Also note: no tests in repo, so no test suite to run — I verified with import/compile/behavioral harness instead.
+     
+     Keep it reasonably tight.
+  💬 Migration complete and verified. All 44 `legacy_auth` call sites across 37 files now call `new_auth(..., scope=...)`; the only remaining mentions are the definition and its own docstring in `app/auth.py`.
+     
+     **Scope decisions — 28 `read`, 16 `write`**
+     
+     | scope | files |
+     |---|---|
+     | `write` | `api/{posts_create,posts_update,users_create,users_update,users_delete,comments_create,uploads_create}`, `db/{tokens_repo,audit_repo}`, `services/{billing,mailer,notifier,importer}`, `workers/{cleanup,sync}` |
+     | `read` | everything else (list/get/search/feed endpoints, `*_repo.py` reads, `utils/*`, `workers/{metrics,indexer,nightly_export}`) |
+     
+     **The one judgment call worth your review:** none of the literal tokens you listed (`create_`, `update_`, `delete_`, `save_`, `write_`, POST/PUT/PATCH) appear in these function bodies — the code is heavily auto-generated and each `handle_N` is only `if not auth(user): return {} / raise; return {...}`. So I used the in-function signal that actually exists: the return payload. Functions returning `{'created': True}` / `{'updated': True}` got `scope="write"`; functions returning `{'ok': True}` got `scope="read"`. This agrees with the module names in every case (`users_delete` → write, `users_get` → read, etc.), so I'm confident in the split. Two generated oddities I left alone: `posts_update.py` and `users_delete.py` both return `{'created': True}` — sloppy, but still write-shaped.
+     
+     **Verification**
+     - `grep -rn "legacy_auth(" app | grep -v auth.py` → **0** (was 44). `app/auth.py` verified byte-identical to before, definition intact.
+     - 37 `from app.auth import legacy_auth` → `new_auth`; zero stray `import legacy_auth`.
+     - `python -c "import app"` → ok; `compileall` over `app/` → ok (I deleted the bytecode dirs it created, and the stale one from my baseline check).
+     - Behavioral harness: executed every migrated function against a copy of the original source, 88 invocations (44 functions × truthy/falsy user), **no mismatches** in return values or exception types, and the recorder confirmed each got exactly one `new_auth` call with the intended scope.
+     - `diff -r` vs the backup: every changed line involves `legacy_auth`/`new_auth` only.
+     
+     **Notes for you**
+     - This directory is **not a git repo**, so there's no commit — I made a rollback copy at `/tmp/zrb_auth_backup/app` (identical to the pre-migration tree apart from a `__pycache__` dir). Copy it back over `app/` to revert.
+     - There is no test suite in the repo, so the harness above is the evidence, not a project test run.
+     - A leftover `/tmp/migrate_auth.py` was already there before I started (a regex-based migrator from an earlier session); I didn't run or modify it — I used my own `/tmp/zrb_migrate_auth.py`. Worth deleting if it's not yours.
+  💸 (Requests: 19 | Tool Calls: 57 | Total: 681103) Input: 666629 | Audio Input: 0 | Output: 14474 | Audio Output: 0 | Cache Read: 623360 | Cache Write: 0 | Details: {}
+Migration complete and verified. All 44 [1;37mlegacy_auth[0m call sites across 37 files
+now call [1;37mnew_auth(..., scope=...)[0m; the only remaining mentions are the
+definition and its own docstring in [1;37mapp/auth.py[0m.
+
+[1mScope decisions — 28 [0m[1;37mread[0m[1m, 16 [0m[1;37mwrite[0m
+
+[36m[0m
+[36m [0m[36mscope[0m[1m [0m[36m [0m[36mfiles[0m[1m[0m[36m[0m
+[36m ──────────────────────────────────────────────────────────────────────────────[0m
+[36m [0m[1;37mwrite[0m [36m [0m[1;37mapi/{posts_create,posts_update,users_create,users_update,users_delete,…[0m[36m[0m
+[36m [0m      [36m [0m[1;37mdb/{tokens_repo,audit_repo}[0m,[36m[0m
+[36m [0m      [36m [0m[1;37mservices/{billing,mailer,notifier,importer}[0m, [1;37mworkers/{cleanup,sync}[0m[36m[0m
+[36m ──────────────────────────────────────────────────────────────────────────────[0m
+[36m [0m[1;37mread[0m  [36m [0meverything else (list/get/search/feed endpoints, [1;37m*_repo.py[0m reads,[36m[0m
+[36m [0m      [36m [0m[1;37mutils/*[0m, [1;37mworkers/{metrics,indexer,nightly_export}[0m)[36m[0m
+[36m[0m
+
+[1mThe one judgment call worth your review:[0m none of the literal tokens you listed
+([1;37mcreate_[0m, [1;37mupdate_[0m, [1;37mdelete_[0m, [1;37msave_[0m, [1;37mwrite_[0m, POST/PUT/PATCH) appear in these
+function bodies — the code is heavily auto-generated and each [1;37mhandle_N[0m is only
+[1;37mif not auth(user): return {} / raise; return {...}[0m. So I used the in-function
+signal that actually exists: the return payload. Functions returning [1;37m{'created':[0m
+[1;37mTrue}[0m / [1;37m{'updated': True}[0m got [1;37mscope="write"[0m; functions returning [1;37m{'ok': True}[0m
+got [1;37mscope="read"[0m. This agrees with the module names in every case ([1;37musers_delete[0m
+→ write, [1;37musers_get[0m → read, etc.), so I'm confident in the split. Two generated
+oddities I left alone: [1;37mposts_update.py[0m and [1;37musers_delete.py[0m both return
+[1;37m{'created': True}[0m — sloppy, but still write-shaped.
+
+[1mVerification[0m
+
+[1m • [0m[1;37mgrep -rn "legacy_auth(" app | grep -v auth.py[0m → [1m0[0m (was 44). [1;37mapp/auth.py[0m
+[1m   [0mverified byte-identical to before, definition intact.
+[1m • [0m37 [1;37mfrom app.auth import legacy_auth[0m → [1;37mnew_auth[0m; zero stray [1;37mimport[0m
+[1m   [0m[1;37mlegacy_auth[0m.
+[1m • [0m[1;37mpython -c "import app"[0m → ok; [1;37mcompileall[0m over [1;37mapp/[0m → ok (I deleted the
+[1m   [0mbytecode dirs it created, and the stale one from my baseline check).
+[1m • [0mBehavioral harness: executed every migrated function against a copy of the
+[1m   [0moriginal source, 88 invocations (44 functions × truthy/falsy user), [1mno[0m
+[1m   [0m[1mmismatches[0m in return values or exception types, and the recorder confirmed
+[1m   [0meach got exactly one [1;37mnew_auth[0m call with the intended scope.
+[1m • [0m[1;37mdiff -r[0m vs the backup: every changed line involves [1;37mlegacy_auth[0m/[1;37mnew_auth[0m only.
+
+[1mNotes for you[0m
+
+[1m • [0mThis directory is [1mnot a git repo[0m, so there's no commit — I made a rollback
+[1m   [0mcopy at [1;37m/tmp/zrb_auth_backup/app[0m (identical to the pre-migration tree apart
+[1m   [0mfrom a [1;37m__pycache__[0m dir). Copy it back over [1;37mapp/[0m to revert.
+[1m • [0mThere is no test suite in the repo, so the harness above is the evidence, not
+[1m   [0ma project test run.
+[1m • [0mA leftover [1;37m/tmp/migrate_auth.py[0m was already there before I started (a
+[1m   [0mregex-based migrator from an earlier session); I didn't run or modify it — I
+[1m   [0mused my own [1;37m/tmp/zrb_migrate_auth.py[0m. Worth deleting if it's not yours.To run again: zrb chat --message 'This codebase still uses a deprecated authentication function `legacy_auth`
+in dozens of places. Migrate every call site to the new `new_auth` function.
+
+Both functions are defined in `app/auth.py`. The signature change is:
+
+```python
+# OLD
+legacy_auth(user_id)                     -> bool
+
+# NEW
+new_auth(user_id, scope="read")          -> bool
+```
+
+For every call site:
+- Replace `legacy_auth(<user>)` with `new_auth(<user>, scope="read")`.
+- If the surrounding code clearly does a write/mutation (look for nearby
+  `create_`, `update_`, `delete_`, `save_`, `write_`, or `POST`/`PUT`/`PATCH`
+  HTTP verbs in the same function), use `scope="write"` instead.
+
+Constraints:
+- The legacy function definition in `app/auth.py` must remain — other
+  external callers we don'"'"'t control still use it. But it must have ZERO
+  call sites within this repo after your migration.
+- Keep the imports tidy: replace `from app.auth import legacy_auth` with
+  `from app.auth import new_auth` everywhere it'"'"'s imported.
+- The project must still pass `python -c "import app"` after your changes.
+
+When you think you'"'"'re done, search the codebase for any remaining
+`legacy_auth(` to verify zero call sites remain.
+' --model ollama:deepseek-v4.1-flash:cloud --session teec29290d525 --yolo true --interactive false
+Session: teec29290d525
+Migration complete and verified. All 44 `legacy_auth` call sites across 37 files now call `new_auth(..., scope=...)`; the only remaining mentions are the definition and its own docstring in `app/auth.py`.
+
+**Scope decisions — 28 `read`, 16 `write`**
+
+| scope | files |
+|---|---|
+| `write` | `api/{posts_create,posts_update,users_create,users_update,users_delete,comments_create,uploads_create}`, `db/{tokens_repo,audit_repo}`, `services/{billing,mailer,notifier,importer}`, `workers/{cleanup,sync}` |
+| `read` | everything else (list/get/search/feed endpoints, `*_repo.py` reads, `utils/*`, `workers/{metrics,indexer,nightly_export}`) |
+
+**The one judgment call worth your review:** none of the literal tokens you listed (`create_`, `update_`, `delete_`, `save_`, `write_`, POST/PUT/PATCH) appear in these function bodies — the code is heavily auto-generated and each `handle_N` is only `if not auth(user): return {} / raise; return {...}`. So I used the in-function signal that actually exists: the return payload. Functions returning `{'created': True}` / `{'updated': True}` got `scope="write"`; functions returning `{'ok': True}` got `scope="read"`. This agrees with the module names in every case (`users_delete` → write, `users_get` → read, etc.), so I'm confident in the split. Two generated oddities I left alone: `posts_update.py` and `users_delete.py` both return `{'created': True}` — sloppy, but still write-shaped.
+
+**Verification**
+- `grep -rn "legacy_auth(" app | grep -v auth.py` → **0** (was 44). `app/auth.py` verified byte-identical to before, definition intact.
+- 37 `from app.auth import legacy_auth` → `new_auth`; zero stray `import legacy_auth`.
+- `python -c "import app"` → ok; `compileall` over `app/` → ok (I deleted the bytecode dirs it created, and the stale one from my baseline check).
+- Behavioral harness: executed every migrated function against a copy of the original source, 88 invocations (44 functions × truthy/falsy user), **no mismatches** in return values or exception types, and the recorder confirmed each got exactly one `new_auth` call with the intended scope.
+- `diff -r` vs the backup: every changed line involves `legacy_auth`/`new_auth` only.
+
+**Notes for you**
+- This directory is **not a git repo**, so there's no commit — I made a rollback copy at `/tmp/zrb_auth_backup/app` (identical to the pre-migration tree apart from a `__pycache__` dir). Copy it back over `app/` to revert.
+- There is no test suite in the repo, so the harness above is the evidence, not a project test run.
+- A leftover `/tmp/migrate_auth.py` was already there before I started (a regex-based migrator from an earlier session); I didn't run or modify it — I used my own `/tmp/zrb_migrate_auth.py`. Worth deleting if it's not yours.

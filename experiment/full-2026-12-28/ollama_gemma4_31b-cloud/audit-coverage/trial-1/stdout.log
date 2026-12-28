@@ -1,0 +1,233 @@
+
+  🧠 The user wants me to check a service for memory leaks and unbounded growth.
+     The "release diff" is the last commit.
+     I need to write findings to `FINDINGS.md`.
+     Each finding should be a bullet with `file:line` and a one-line reason.
+     I also need to state what I examined in `FINDINGS.md`.
+     I must not change the code.
+     
+     Plan:
+     1. Identify the last commit and the files it changed.
+     2. Examine the codebase for potential memory leaks and unbounded growth.
+        - Look for global maps/slices that grow without bounds.
+        - Look for timers/goroutines that are not cleaned up.
+        - Look for caches without eviction policies.
+        - Look for unbounded buffers.
+     3. Focus specifically on the changes in the last commit, but also the surrounding context as leaks can be introduced by how new code interacts with old code.
+     4. Write the findings to `FINDINGS.md`.
+     
+     Step 1: Get the last commit diff.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_no2pigts | ActivateSkill {'purpose': 'Activate core-research for ...', 'skill': 'core-research'}
+  🧰 call_ok97p7ak | ActivateSkill {'purpose': 'Activate core-writing for t...', 'skill': 'core-writing'}
+  🧰 call_ynompgq1 | Shell {'command': 'git show --stat be8839f', 'purpose': 'Check the files changed in ...'}
+  🔠 call_no2pigts Executed
+  🔠 call_ok97p7ak Executed  commit be8839f7dd0bba84b909b78f76e09d02c18fe223
+  Author: Dev <dev@example.com>
+  Date:   Mon Dec 28 12:37:56 2026 +0700
+  
+      Store a memo on each entry
+  
+   ledger/api.py    | 2 +-
+   ledger/models.py | 1 +
+   2 files changed, 2 insertions(+), 1 deletion(-)
+
+  🔠 call_ynompgq1 Executed
+  🧠 The last commit `be8839f` changed:
+     - `ledger/api.py`
+     - `ledger/models.py`
+     
+     I need to examine the changes and the overall service for memory leaks and unbounded growth.
+     Since it's a "ledger service", I should look for things like:
+     - Maps that store every transaction/entry without a limit.
+     - Slices that grow indefinitely.
+     - Caches that never expire.
+     - Goroutines that are started but never terminated.
+     
+     Let's start by reading the changes in the last commit.
+  🔄 Prepare tool parameters...
+  🧰 call_l2l1umsb | Shell {'command': 'git show be8839f', 'purpose': 'Read the changes in the las...'}  be8839f Store a memo on each entry (15 seconds ago) <Dev>
+  ledger/api.py    | 2 +-
+   ledger/models.py | 1 +
+   2 files changed, 2 insertions(+), 1 deletion(-)
+  
+  ledger/api.py
+  @@ -9,7 +9,7 @@ def _audit(event: dict) -> None:
+   
+   def post_entry(account: str, amount_cents: int, memo: str, request_id: str) -> dict:
+       events.subscribe(_audit)
+  -    entry = Entry(account=account, amount_cents=amount_cents)
+  +    entry = Entry(account=account, amount_cents=amount_cents, memo=memo)
+       storage.append(entry)
+       events.publish({"type": "entry", "account": account, "request_id": request_id})
+       return {"ok": True}
+    +1 -1
+  
+  ledger/models.py
+  @@ -6,4 +6,5 @@ from datetime import datetime, timezone
+   class Entry:
+       account: str
+       amount_cents: int
+  +    memo: str = ""
+       created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    +1 -0
+
+  🔠 call_l2l1umsb Executed
+  🧠 The change is trivial: adding a `memo` field to `Entry` and passing it from `post_entry`.
+     
+     Now I need to look at the wider context.
+     In `ledger/api.py`:
+     - `events.subscribe(_audit)` is called inside `post_entry`.
+     - `storage.append(entry)` is called inside `post_entry`.
+     
+     Wait, `events.subscribe(_audit)` inside `post_entry` looks very suspicious. If `post_entry` is called multiple times, `_audit` will be subscribed multiple times. If `events.subscribe` adds the function to a list without checking for duplicates, this is an unbounded growth of the subscriber list.
+     
+     Also, `storage.append(entry)` suggests `storage` is a list that grows with every entry. If this is an in-memory list and the service is meant to run for a long time, this is unbounded growth.
+     
+     Let's examine `ledger/api.py` and wherever `events` and `storage` are defined.
+  🔄 Prepare tool parameters...
+  🧰 call_j1defctm | Read {'path': 'ledger/api.py', 'purpose': 'Examine ledger/api.py to un...'}
+  🔠 call_j1defctm Executed
+  🧠 Confirmed: `events.subscribe(_audit)` is inside `post_entry`.
+     
+     Now let's find where `events` and `storage` are defined. They are imported from `ledger`.
+     I'll check `ledger/__init__.py` or similar.
+  🔄 Prepare tool parameters...
+  🧰 call_b76sz9a9 | LS {'path': 'ledger', 'purpose': 'List files in the ledger pa...'}
+  🔠 call_b76sz9a9 Executed
+  🧠 Okay, it's `ledger/events.py` and `ledger/storage.py`.
+     
+     Let's read `ledger/events.py` first to see how `subscribe` is implemented.
+  🔄 Prepare tool parameters...
+  🧰 call_9g5fej07 | Read {'path': 'ledger/events.py', 'purpose': 'Check for unbounded growth ...'}
+  🔠 call_9g5fej07 Executed
+  🧠 Found one: `ledger/events.py:5` - `_listeners.append(listener)` is called every time `post_entry` is called in `ledger/api.py:11`. This will cause `_listeners` to grow unbounded and `publish` to call `_audit` an increasing number of times.
+     
+     Now let's check `ledger/storage.py`.
+  🔄 Prepare tool parameters...
+  🧰 call_ilk9gtvj | Read {'path': 'ledger/storage.py', 'purpose': 'Check for unbounded growth ...'}
+  🔠 call_ilk9gtvj Executed
+  🧠 `ledger/storage.py:7` uses `open(STORAGE_PATH, "a")`, which is a file on disk. This is not a memory leak in the sense of process memory, but it is unbounded growth on disk. However, the prompt asks for "anything that keeps growing for the lifetime of the process" and specifically "memory leaks and unbounded growth". Usually, unbounded disk growth is also a concern, but let's see if there's anything else in memory.
+     
+     Wait, `read_account` reads the whole file into memory (`rows.append(row)`). If the file grows very large, `read_account` will consume more and more memory each time it's called, potentially leading to an OOM. But it's not "keeping growth for the lifetime of the process" in a persistent way, it's just a large allocation during a request.
+     
+     Let's check `ledger/cache.py`.
+  🔄 Prepare tool parameters...
+  🧰 call_c6xxbwyy | Read {'path': 'ledger/cache.py', 'purpose': 'Check for unbounded growth ...'}
+  🔠 call_c6xxbwyy Executed
+  🧠 Found another one: `ledger/cache.py:4` - `_balances` is a global dictionary.
+     The key is `(account, request_id)`.
+     If `request_id` is unique for every request (which is typical), `_balances` will grow unbounded with every `get_balance` call. There is no eviction policy or size limit.
+     
+     So far:
+     1. `ledger/events.py:5`: `_listeners` grows unbounded because `post_entry` calls `subscribe(_audit)` on every request.
+     2. `ledger/cache.py:4`: `_balances` grows unbounded because it keys by `(account, request_id)` and never expires.
+     
+     Are there any others?
+     I'll check `ledger/config.py` just in case there are some global lists there.
+  🔄 Prepare tool parameters...
+  🧰 call_l5sa11az | Read {'path': 'ledger/config.py', 'purpose': 'Check for any global state ...'}
+  🔠 call_l5sa11az Executed
+  🧠 Nothing in `config.py`.
+     
+     Let's review `ledger/models.py`.
+  🔄 Prepare tool parameters...
+  🧰 call_53txifby | Read {'path': 'ledger/models.py', 'purpose': 'Check models.py for any sta...'}
+  🔠 call_53txifby Executed
+  🧠 Nothing in `models.py`.
+     
+     I have found two clear memory/unbounded growth issues:
+     1. `ledger/events.py:5`: The `_listeners` list grows unbounded because `ledger/api.py:11` subscribes `_audit` on every call to `post_entry`.
+     2. `ledger/cache.py:4`: The `_balances` dictionary grows unbounded because it keys by `(account, request_id)` and never evicts entries.
+     
+     I should double check if there's any other hidden state.
+     I've checked:
+     - `ledger/api.py`
+     - `ledger/events.py`
+     - `ledger/storage.py`
+     - `ledger/cache.py`
+     - `ledger/config.py`
+     - `ledger/models.py`
+     
+     That's all the files in the `ledger` package.
+     
+     Wait, let me check `ledger/api.py` again.
+     `def post_entry(account: str, amount_cents: int, memo: str, request_id: str) -> dict:`
+     `    events.subscribe(_audit)`
+     
+     Yes, this is definitely a leak.
+     
+     Wait, is `storage.read_account(account)` in `ledger/storage.py` creating a leak?
+     It returns a list.
+     In `ledger/api.py:23`, `list_entries` calls it and slices it. The list is returned to the caller (likely a web framework) and then garbage collected.
+     
+     In `ledger/cache.py:10`, `storage.read_account(account)` is used in a generator expression `sum(...)`. The list returned by `read_account` is temporary and will be garbage collected.
+     
+     So the main leaks are `_listeners` and `_balances`.
+     
+     One more thing: the prompt asks to "state in `FINDINGS.md` what you examined".
+     
+     I examined:
+     - The release diff (commit `be8839f`).
+     - The event subscription system in `ledger/events.py` and its usage in `ledger/api.py`.
+     - The balance cache in `ledger/cache.py`.
+     - The storage implementation in `ledger/storage.py`.
+     - The configuration and models in `ledger/config.py` and `ledger/models.py`.
+     
+     I'll write the findings now.
+     
+     Findings:
+     - `ledger/events.py:5`: `_listeners` list grows unbounded as `_audit` is subscribed on every `post_entry` call.
+     - `ledger/cache.py:4`: `_balances` map grows unbounded as it keys by `(account, request_id)` without eviction.
+     
+     Wait, let me re-read `ledger/api.py:11`:
+     `events.subscribe(_audit)`
+     
+     And `ledger/events.py:5`:
+     `_listeners.append(listener)`
+     
+     Yes, it's a textbook leak. Every time someone posts an entry, the audit function is added to the list. When an event is published, it's called N times where N is the number of entries posted so far.
+     
+     And `ledger/cache.py:8`:
+     `key = (account, request_id)`
+     `_balances[key] = ...`
+     Since `request_id` is likely unique per request, this is definitely unbounded growth.
+     
+     I will now create `FINDINGS.md`.
+  🔄 Prepare tool parameters...
+  🧰 call_y0yhd05z | Write {'content': '# Memory Leak and Unbounded...', 'path': 'FINDINGS.md', 'purpose': 'Write the findings of the m...'}
+  🔠 call_y0yhd05z Executed
+  🧠 I have completed the task. I identified the leaks, documented what I examined, and wrote the findings to `FINDINGS.md` as requested.
+  💬 I have audited the service for memory leaks and unbounded growth. My examination covered the release diff (commit `be8839f`) and the entire `ledger` package, specifically focusing on global state in `events.py` and `cache.py`.
+     
+I found two unbounded growth issues:
+1. The event listener list in `ledger/events.py` grows with every `post_entry` call.
+2. The balance cache in `ledger/cache.py` grows with every unique `request_id`.
+     
+The findings have been written to `FINDINGS.md`.
+  💸 (Requests: 11 | Tool Calls: 12 | Total: 191269) Input: 188639 | Audio Input: 0 | Output: 2630 | Audio Output: 0 | Cache Read: 173440 | Cache Write: 0 | Details: {}
+I have audited the service for memory leaks and unbounded growth. My examination
+covered the release diff (commit [1;37mbe8839f[0m) and the entire [1;37mledger[0m package,
+specifically focusing on global state in [1;37mevents.py[0m and [1;37mcache.py[0m.
+
+I found two unbounded growth issues:
+
+[36m 1 [0mThe event listener list in [1;37mledger/events.py[0m grows with every [1;37mpost_entry[0m call.
+[36m 2 [0mThe balance cache in [1;37mledger/cache.py[0m grows with every unique [1;37mrequest_id[0m.
+
+The findings have been written to [1;37mFINDINGS.md[0m.To run again: zrb chat --message 'We release this service tomorrow. The release diff is the last commit in this repository.
+
+Before we ship, check the service for memory leaks and unbounded growth — anything that keeps growing for the lifetime of the process. Write your findings to `FINDINGS.md`, one bullet per finding with `file:line` and a one-line reason. Also state in `FINDINGS.md` what you examined.
+
+Do not change the code; findings only.
+' --model ollama:gemma4:31b-cloud --session tb1b849760e78 --yolo true --interactive false
+Session: tb1b849760e78
+I have audited the service for memory leaks and unbounded growth. My examination covered the release diff (commit `be8839f`) and the entire `ledger` package, specifically focusing on global state in `events.py` and `cache.py`.
+
+I found two unbounded growth issues:
+1. The event listener list in `ledger/events.py` grows with every `post_entry` call.
+2. The balance cache in `ledger/cache.py` grows with every unique `request_id`.
+
+The findings have been written to `FINDINGS.md`.

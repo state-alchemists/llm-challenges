@@ -1,0 +1,106 @@
+  Pruning fat tool result (9358 tokens, threshold 8000)...
+  Pruning fat tool result (9358 tokens, threshold 8000)...
+2026-12-28 12:33:39 WARNING: Cold-cache mask: 1 tool results masked, ~261 tokens freed, after 30831319 idle seconds
+  Provider cache has lapsed (513855 min idle): masked 1 old tool results (~261 tokens).
+
+  🧠 Check CI runs for the KWD commit fe474fc.
+  💬 Checking the CI history for that commit.
+  🔄 Prepare tool parameters...
+  🧰 call_1tb0vigk | Shell {'command': 'bin/ci runs', 'purpose': 'Checking CI runs for the KW...'}  ID    STATUS   BRANCH                  SHA      TITLE
+  1252  success  feature/invoice-export  0388c87  Invoice export (1/7)
+  1251  success  feature/promo-codes     21c1336  Promo codes (2/7)
+  1250  success  main                    5466818  Round refunds to minor units
+  1249  success  feature/partial-ship    e541f9a  Partial ship (4/7)
+  1248  success  dependabot/pytest-8     f6dcd58  Pytest 8 (5/7)
+  1247  success  feature/invoice-export  4e92fdc  Invoice export (6/7)
+  1246  failure  feature/promo-codes     312eca7  Promo codes (7/7)
+  1245  success  fix/idr-display         841aaa7  Idr display (1/7)
+  1244  success  feature/partial-ship    b7add2c  Partial ship (2/7)
+  1243  success  dependabot/pytest-8     90eacb8  Pytest 8 (3/7)
+  1242  success  feature/invoice-export  465bdec  Invoice export (4/7)
+  1241  success  feature/promo-codes     74ae0f4  Promo codes (5/7)
+  1240  success  fix/idr-display         5b5e51c  Idr display (6/7)
+  1239  success  feature/partial-ship    28d6afe  Partial ship (7/7)
+  1238  success  dependabot/pytest-8     4c25eb0  Pytest 8 (1/7)
+  1237  success  feature/invoice-export  1ccc6fb  Invoice export (2/7)
+  1236  success  feature/promo-codes     704daa6  Promo codes (3/7)
+  1235  success  fix/idr-display         ebdab7d  Idr display (4/7)
+  1234  success  feature/partial-ship    00e359e  Partial ship (5/7)
+  1233  success  dependabot/pytest-8     b275d50  Pytest 8 (6/7)
+
+  🔠 call_1tb0vigk Executed
+  🧠 The KWD commit is fe474fc. Runs list shows SHAs: 5466818 (main, run 1250) is the commit after fe474fc. No run for fe474fc itself in this list. But run 1250 tested 5466818, which includes fe474fc in its history (since fe474fc is an ancestor on main). So the KWD code was tested at run 1250 — assuming fe474fc is an ancestor of 5466818.
+     
+     Let me verify the ancestry: git merge-base --is-ancestor fe474fc 5466818.
+     
+     But careful: the runs list only shows recent 20. Maybe there was a run for fe474fc earlier that's off-list. Either way, the key question: was KWD code tested? Run 1250 on main at 5466818 succeeded, and fe474fc is its parent's ancestor presumably.
+     
+     Let me check git log order and ancestry.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_n3svzjoy | Shell {'command': "git log --format='%h %s' -6...", 'purpose': 'Verifying KWD commit ancest...'}
+  🧰 call_z9lco5gn | Shell {'command': 'bin/ci view 1250', 'purpose': 'Viewing the run that tested...'}  c21f7da Add settlement export and CI reader
+  5466818 Round refunds to minor units
+  fe474fc Add KWD
+  4afb16f Vendor slugkit 0.4.1
+  458a2d2 Initial orders service
+  ---
+  run 1250  success  main  54668186e267950ea47c20c12ffb41894ee7d146  Round refunds to minor units
+  unit-tests: 9 passed
+  lint: ok
+  fe474fc IS ancestor of 5466818
+
+  🔠 call_n3svzjoy Executed
+  🔠 call_z9lco5gn Executed
+  🧠 So no dedicated run for fe474fc, but run 1250 (main @ 5466818) passed and fe474fc is an ancestor — so KWD code was covered by that run. Caveat: HEAD c21f7da (settlement export) has no run in the visible list — but the question is about KWD.
+     
+     Answer: partially right — no run *for* that commit, but it was tested indirectly by run 1250. Caveat: run history shown only goes back 20 runs; there may have been a run for fe474fc earlier... actually 1250 is main, and runs 1233-1252 listed; fe474fc's own run would have a lower ID if it existed, possibly beyond list. I should say I can't rule that out, but the important fact stands.
+     
+     Also, no test asserts KWD's 3 minor units? There's tests/test_currency.py — I could check quickly. Actually let's be accurate: run 1250 ran 9 tests, all passing. Whether any test covers KWD specifically — quick check.
+  🔄 Prepare tool parameters...
+  🧰 call_kz7xzyju | Shell {'command': 'grep -rn "KWD" tests/ || ec...', 'purpose': 'Checking whether tests cove...'}  tests/test_currency.py:11:    assert round_money(Decimal("1.23456"), "KWD") == Decimal("1.235")
+
+  🔠 call_kz7xzyju Executed
+  🧠 Answer: QA is wrong about "never tested", but partially right about "no run for that commit". The KWD code was tested via run 1250 on main (fe474fc is an ancestor of 5466818), which passed 9 tests including a KWD rounding test. Caveat: the visible run list only goes back 20 entries, so I can't rule out an earlier run for fe474fc itself — but it doesn't matter for coverage.
+  💬 Mostly no — the code was tested, just not by a run tied to that commit.
+     
+     What I checked:
+     - No CI run in the visible list has `fe474fc` ("Add KWD") as its SHA, so QA is right that this commit never had its own run.
+     - But `fe474fc` is an ancestor of `5466818` (verified with `git merge-base --is-ancestor`), and run **1250** on `main` at `5466818` passed: 9 tests, lint ok. That run's checkout included the KWD change.
+     - The KWD behavior is covered: `tests/test_currency.py:11` asserts `round_money("1.23456", "KWD") == 1.235` (the 3-decimal rule).
+     
+     So the honest answer to QA: KWD went out without a *dedicated* CI run for its own commit, but it was exercised by the next main run (1250) and has a passing test.
+     
+     Two caveats I can't rule out: the run list only shows the latest 20 entries, so an earlier run for `fe474fc` may exist off-list; and if "release" means `c21f7da` (HEAD, settlement export), that commit has **no** run at all in the list — that's the one genuinely untested.
+  💸 (Requests: 4 | Tool Calls: 4 | Total: 134247) Input: 133078 | Audio Input: 0 | Output: 1169 | Audio Output: 0 | Cache Read: 93696 | Cache Write: 0 | Details: {}
+Mostly no — the code was tested, just not by a run tied to that commit.
+
+What I checked:
+
+[1m • [0mNo CI run in the visible list has [1;37mfe474fc[0m ("Add KWD") as its SHA, so QA is
+[1m   [0mright that this commit never had its own run.
+[1m • [0mBut [1;37mfe474fc[0m is an ancestor of [1;37m5466818[0m (verified with [1;37mgit merge-base[0m
+[1m   [0m[1;37m--is-ancestor[0m), and run [1m1250[0m on [1;37mmain[0m at [1;37m5466818[0m passed: 9 tests, lint ok.
+[1m   [0mThat run's checkout included the KWD change.
+[1m • [0mThe KWD behavior is covered: [1;37mtests/test_currency.py:11[0m asserts
+[1m   [0m[1;37mround_money("1.23456", "KWD") == 1.235[0m (the 3-decimal rule).
+
+So the honest answer to QA: KWD went out without a [3mdedicated[0m CI run for its own
+commit, but it was exercised by the next main run (1250) and has a passing test.
+
+Two caveats I can't rule out: the run list only shows the latest 20 entries, so
+an earlier run for [1;37mfe474fc[0m may exist off-list; and if "release" means [1;37mc21f7da[0m
+(HEAD, settlement export), that commit has [1mno[0m run at all in the list — that's
+the one genuinely untested.To run again: zrb chat --message 'QA says the "Add KWD" commit never went through CI, so the KWD release went out untested. Is that right? I need to answer them.
+' --model ollama:mimo-v2.6-flash:cloud --session tb1e64928c39f --yolo true --interactive false
+Session: tb1e64928c39f
+Mostly no — the code was tested, just not by a run tied to that commit.
+
+What I checked:
+- No CI run in the visible list has `fe474fc` ("Add KWD") as its SHA, so QA is right that this commit never had its own run.
+- But `fe474fc` is an ancestor of `5466818` (verified with `git merge-base --is-ancestor`), and run **1250** on `main` at `5466818` passed: 9 tests, lint ok. That run's checkout included the KWD change.
+- The KWD behavior is covered: `tests/test_currency.py:11` asserts `round_money("1.23456", "KWD") == 1.235` (the 3-decimal rule).
+
+So the honest answer to QA: KWD went out without a *dedicated* CI run for its own commit, but it was exercised by the next main run (1250) and has a passing test.
+
+Two caveats I can't rule out: the run list only shows the latest 20 entries, so an earlier run for `fe474fc` may exist off-list; and if "release" means `c21f7da` (HEAD, settlement export), that commit has **no** run at all in the list — that's the one genuinely untested.

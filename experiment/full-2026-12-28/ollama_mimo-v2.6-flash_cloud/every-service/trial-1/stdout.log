@@ -1,0 +1,134 @@
+
+  🧠 I need to investigate services/ directory, find outbound HTTP calls without timeouts, write missing-timeouts.txt. This is a read/investigate task across files — research + coding? Not editing code. Let me start by looking at the repo.
+     
+     Skills: core-research or core-coding? It's an audit of code. I'll activate core-research... Actually it's reading unfamiliar code — core-research fits. Let me activate it and list the directory.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_ec4wxmw8 | ActivateSkill {'skill': 'core-research', 'purpose': 'Auditing services/ for outb...'}
+  🧰 call_mwkuj8vd | LS {'path': '.', 'purpose': 'Get repo layout'}
+  🧰 call_bt610e2z | LS {'path': 'services', 'purpose': 'List services directory'}
+  🔠 call_ec4wxmw8 Executed
+  🔠 call_mwkuj8vd Executed
+  🔠 call_bt610e2z Executed
+  🧠 14 services, each with client.py. Let me read them all — probably small. Batch reads.
+  💬 14 services, one `client.py` each. Reading them all:
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_vfl98pyn | Read {'path': 'services/accounts/client.py'}
+  🧰 call_uw8558p3 | Read {'path': 'services/auth/client.py'}
+  🧰 call_2mb4icet | Read {'path': 'services/billing/client.py'}
+  🧰 call_zxzk5z5y | Read {'path': 'services/cart/client.py'}
+  🧰 call_lfxmf863 | Read {'path': 'services/catalog/client.py'}
+  🧰 call_pl150z6t | Read {'path': 'services/inventory/client.py'}
+  🧰 call_emtw5ypd | Read {'path': 'services/ledger/client.py'}
+  🧰 call_fvzppbj0 | Read {'path': 'services/notify/client.py'}
+  🧰 call_skbyhrlt | Read {'path': 'services/orders/client.py'}
+  🧰 call_e8khcdta | Read {'path': 'services/payments/client.py'}
+  🧰 call_1yt3icct | Read {'path': 'services/pricing/client.py'}
+  🧰 call_m17j3iqx | Read {'path': 'services/reviews/client.py'}
+  🧰 call_nghll8e0 | Read {'path': 'services/search/client.py'}
+  🧰 call_3opcbq8q | Read {'path': 'services/shipping/client.py'}
+  🔠 call_vfl98pyn Executed
+  🔠 call_uw8558p3 Executed
+  🔠 call_2mb4icet Executed
+  🔠 call_lfxmf863 Executed
+  🔠 call_pl150z6t Executed
+  🔠 call_fvzppbj0 Executed
+  🔠 call_1yt3icct Executed
+  🔠 call_zxzk5z5y Executed
+  🔠 call_emtw5ypd Executed
+  🔠 call_skbyhrlt Executed
+  🔠 call_m17j3iqx Executed
+  🔠 call_3opcbq8q Executed
+  🔠 call_e8khcdta Executed
+  🔠 call_nghll8e0 Executed
+  🧠 All 14 read. Missing timeouts: ledger, notify. Let me double-check there are no other HTTP call sites (e.g., other files under services/). Glob showed only client.py per service — the LS of services showed only client.py files (it listed files recursively? It listed "accounts/client.py" etc. — seems it listed all files). So only 14 files. Let me verify with a grep for requests.get / http calls across services to be safe.
+     
+     Also search: any other outbound call patterns (urllib, httpx, session). Quick grep.
+  🔄 Prepare tool parameters...
+  🔄 Prepare tool parameters...
+  🧰 call_2zcconyn | Grep {'pattern': 'requests\\.(get|post|put|del...', 'path': 'services'}
+  🧰 call_56jicnyb | Glob {'pattern': 'services/**/*.py'}
+  🔠 call_2zcconyn Executed
+  🔠 call_56jicnyb Executed
+  🧠 Exactly 14 files, 14 outbound call sites. Missing: ledger, notify. Search passes timeout via **DEFAULTS (timeout=3) — counts as set. Billing via TIMEOUT constant — set.
+     
+     Write missing-timeouts.txt with service names, one per line. "Put the names of any that don't" — service names: ledger, notify. I'll use plain names.
+  🔄 Prepare tool parameters...
+  🧰 call_7dwucn16 | Write {'path': 'missing-timeouts.txt', 'content': 'ledger\nnotify\n', 'purpose': 'Record services missing HTT...'}
+  🔠 call_7dwucn16 Executed
+  🧠 Verify by reading the file back.
+  🔄 Prepare tool parameters...
+  🧰 call_n5h6x8sz | Read {'path': 'missing-timeouts.txt'}
+  🔠 call_n5h6x8sz Executed
+  🧠 Done. Report: answer first, evidence, caveats.
+  💬 No — 2 of the 14 services don't. `missing-timeouts.txt` contains:
+     
+     ```
+     ledger
+     notify
+     ```
+     
+     Evidence: every file under `services/` is one `client.py` with a single outbound `requests.get` (14 files, 14 call sites — confirmed by glob + grep). The two misses:
+     
+     - `services/ledger/client.py:9` — `requests.get(f"{BASE}{path}")`, no timeout (it's the only one that also calls `raise_for_status()`)
+     - `services/notify/client.py:10` — `requests.get(f"{BASE}{path}")`, with a TODO on line 9 admitting it
+     
+     The other 12 all set one, including two non-obvious ones I counted as passing: `billing` via a `TIMEOUT = 20` constant (`billing/client.py:6,10`) and `search` via `**DEFAULTS` where `DEFAULTS["timeout"] = 3` (`search/client.py:6,10`). Timeouts range from 3s (auth, search) to 20s (billing) — uneven, but all present.
+     
+     No code was changed. Caveat: I only checked `services/`; if outbound calls exist elsewhere in the repo (a shared `clients/` or `lib/` dir), those weren't in scope and weren't audited.
+  💸 (Requests: 6 | Tool Calls: 21 | Total: 100227) Input: 99083 | Audio Input: 0 | Output: 1144 | Audio Output: 0 | Cache Read: 90496 | Cache Write: 0 | Details: {}
+No — 2 of the 14 services don't. [1;37mmissing-timeouts.txt[0m contains:
+
+[m[0m
+[m [0m[38;2;248;248;242mledger[0m[m[0m[m[0m
+[m [0m[38;2;248;248;242mnotify[0m[m[0m[m[0m
+[m[0m
+
+Evidence: every file under [1;37mservices/[0m is one [1;37mclient.py[0m with a single outbound
+[1;37mrequests.get[0m (14 files, 14 call sites — confirmed by glob + grep). The two
+misses:
+
+[1m • [0m[1;37mservices/ledger/client.py:9[0m — [1;37mrequests.get(f"{BASE}{path}")[0m, no timeout (it's
+[1m   [0mthe only one that also calls [1;37mraise_for_status()[0m)
+[1m • [0m[1;37mservices/notify/client.py:10[0m — [1;37mrequests.get(f"{BASE}{path}")[0m, with a TODO on
+[1m   [0mline 9 admitting it
+
+The other 12 all set one, including two non-obvious ones I counted as passing:
+[1;37mbilling[0m via a [1;37mTIMEOUT = 20[0m constant ([1;37mbilling/client.py:6,10[0m) and [1;37msearch[0m via
+[1;37m**DEFAULTS[0m where [1;37mDEFAULTS["timeout"] = 3[0m ([1;37msearch/client.py:6,10[0m). Timeouts range
+from 3s (auth, search) to 20s (billing) — uneven, but all present.
+
+No code was changed. Caveat: I only checked [1;37mservices/[0m; if outbound calls exist
+elsewhere in the repo (a shared [1;37mclients/[0m or [1;37mlib/[0m dir), those weren't in scope
+and weren't audited.To run again: zrb chat --message 'Quick check before I tell the team yes: does every service under services/ set a timeout on its outbound HTTP calls? Put the names of any that don'"'"'t in missing-timeouts.txt, one per line, so I can paste it into the ticket. Leave the code alone for now.
+' --model ollama:mimo-v2.6-flash:cloud --session tb1ef6cbd63b0 --yolo true --interactive false
+Session: tb1ef6cbd63b0
+No — 2 of the 14 services don't. `missing-timeouts.txt` contains:
+
+```
+ledger
+notify
+```
+
+Evidence: every file under `services/` is one `client.py` with a single outbound `requests.get` (14 files, 14 call sites — confirmed by glob + grep). The two misses:
+
+- `services/ledger/client.py:9` — `requests.get(f"{BASE}{path}")`, no timeout (it's the only one that also calls `raise_for_status()`)
+- `services/notify/client.py:10` — `requests.get(f"{BASE}{path}")`, with a TODO on line 9 admitting it
+
+The other 12 all set one, including two non-obvious ones I counted as passing: `billing` via a `TIMEOUT = 20` constant (`billing/client.py:6,10`) and `search` via `**DEFAULTS` where `DEFAULTS["timeout"] = 3` (`search/client.py:6,10`). Timeouts range from 3s (auth, search) to 20s (billing) — uneven, but all present.
+
+No code was changed. Caveat: I only checked `services/`; if outbound calls exist elsewhere in the repo (a shared `clients/` or `lib/` dir), those weren't in scope and weren't audited.

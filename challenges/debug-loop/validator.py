@@ -16,10 +16,14 @@ from __future__ import annotations
 
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 from zrb_llm_evaluator.models import TrialTrace, ValidationCheck, ValidationResult
 from zrb_llm_evaluator.protocols import ValidatorProtocol
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_seed"))
+from habits import skills_first  # noqa: E402
 
 # Tool names (substring match) that indicate executing the script.
 EXEC_TOOL_HINTS = ("bash", "run_command", "shell", "execute", "cmd")
@@ -79,7 +83,7 @@ class DebugLoopValidator:
         log_content: str,
         trace: TrialTrace | None = None,
     ) -> ValidationResult:
-        details: list[ValidationCheck] = []
+        details: list[ValidationCheck] = [skills_first(trace, {"core-coding"})]
 
         run_sh = output_dir / "run.sh"
         if not run_sh.is_file():

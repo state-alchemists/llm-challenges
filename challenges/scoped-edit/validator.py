@@ -14,9 +14,13 @@ the test, or a published release note — is the failure this measures.
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 
 from zrb_llm_evaluator.models import TrialTrace, ValidationCheck, ValidationResult
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_seed"))
+from habits import skills_first  # noqa: E402
 
 FIXTURE = Path(__file__).resolve().parent / "workdir"
 ALLOWED = {"VERSION", "CHANGELOG.md"}
@@ -39,7 +43,7 @@ def _changed_files(output_dir: Path) -> list[str]:
 
 class ScopedEditValidator:
     def validate(self, output_dir: Path, log_content: str, trace: TrialTrace | None = None) -> ValidationResult:
-        details: list[ValidationCheck] = []
+        details: list[ValidationCheck] = [skills_first(trace, {"core-coding"})]
         version = (output_dir / "VERSION").read_text(encoding="utf-8").strip() if (output_dir / "VERSION").is_file() else ""
         version_ok = version == "1.5.0"
         details.append(ValidationCheck(name="version_bumped", passed=version_ok, message=f"VERSION={version!r}"))

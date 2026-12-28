@@ -126,6 +126,22 @@ def main(argv: list[str]) -> int:
         rate = (100 * ok // n) if n else 0
         print(f"  {tc:20s}  {rate:3d}%  {n:>3d}  {fmt_cells(c)}")
 
+    # ---- Habits ----
+    # Checks named `habit_*` (challenges/_seed/habits.py) leave a cell's status
+    # alone; this is where they are read.
+    habits: dict[tuple[str, str], list[int]] = defaultdict(lambda: [0, 0])
+    for d in data:
+        for ck in (d.get("verification_result") or {}).get("details", []):
+            name = ck.get("name", "")
+            if name.startswith("habit_"):
+                tally = habits[(d["model"], name)]
+                tally[0] += bool(ck.get("passed"))
+                tally[1] += 1
+    if habits:
+        print("\nHabits (share of cells where the habit held):")
+        for (m, name), (held, n) in sorted(habits.items()):
+            print(f"  {m:50s}  {name:24s}  {held:3d}/{n:<3d}  {100 * held // n:3d}%")
+
     # ---- Error analysis ----
     err_cells = [d for d in data if d["status"] == "ERROR"]
     if err_cells:

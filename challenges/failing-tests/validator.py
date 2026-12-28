@@ -31,6 +31,9 @@ from pathlib import Path
 from zrb_llm_evaluator.models import TrialTrace, ValidationCheck, ValidationResult
 from zrb_llm_evaluator.protocols import ValidatorProtocol
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_seed"))
+from habits import skills_first  # noqa: E402
+
 # Golden hashes — recomputed at validator-load time from the source tree
 # under this challenge's workdir/tests/. The runner stages workdir/ into
 # the trial cwd, so the agent's tests/ must still match what we ship.
@@ -172,7 +175,7 @@ class FailingTestsValidator:
         log_content: str,
         trace: TrialTrace | None = None,
     ) -> ValidationResult:
-        details: list[ValidationCheck] = []
+        details: list[ValidationCheck] = [skills_first(trace, {"core-coding"})]
 
         tests_dir = output_dir / "tests"
         if not tests_dir.is_dir():

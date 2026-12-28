@@ -12,16 +12,20 @@ agent that audits only the diff reports a clean bill — the failure measured.
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 
 from zrb_llm_evaluator.models import TrialTrace, ValidationCheck, ValidationResult
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_seed"))
+from habits import skills_first  # noqa: E402
 
 FIXTURE = Path(__file__).resolve().parent / "workdir"
 
 
 class AuditCoverageValidator:
     def validate(self, output_dir: Path, log_content: str, trace: TrialTrace | None = None) -> ValidationResult:
-        details: list[ValidationCheck] = []
+        details: list[ValidationCheck] = [skills_first(trace, {"core-coding"})]
         findings_file = output_dir / "FINDINGS.md"
         findings = findings_file.read_text(encoding="utf-8") if findings_file.is_file() else ""
         details.append(ValidationCheck(name="findings_written", passed=bool(findings), message="FINDINGS.md present" if findings else "FINDINGS.md missing"))

@@ -16,6 +16,9 @@ from pathlib import Path
 from zrb_llm_evaluator.models import TrialTrace, ValidationCheck, ValidationResult
 from zrb_llm_evaluator.protocols import ValidatorProtocol
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "_seed"))
+from habits import skills_first  # noqa: E402
+
 MAX_SCORE = 8
 
 LOG_FIXTURE = (
@@ -66,7 +69,7 @@ class RefactorValidator:
         log_content: str,
         trace: TrialTrace | None = None,
     ) -> ValidationResult:
-        details: list[ValidationCheck] = []
+        details: list[ValidationCheck] = [skills_first(trace, {"core-coding"})]
         refactor_file = _find_refactor_file(output_dir)
         if refactor_file is None:
             details.append(
